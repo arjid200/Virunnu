@@ -1,6 +1,6 @@
 <div align="center">
 
-# വിരുന്ന് · VIRUNNU
+# വിരുന്ന് · Virunnu
 
 **Kerala's On-Demand Catering Workforce Platform — Verified at the Venue.**
 
@@ -9,7 +9,7 @@
 [![SQLite](https://img.shields.io/badge/Database-SQLite%20WAL%2FFK-C69320?style=for-the-badge&logo=sqlite&logoColor=121513)](https://www.sqlite.org/)
 [![Motion](https://img.shields.io/badge/Motion-Anime.js%20v4%20%2B%20Motion-143D29?style=for-the-badge)](https://motion.dev/)
 
-*From Grand Sadhyas in Kochi to Royal Nikah banquets in Thrissur — agencies post live shifts, crew claim slots with zero overbooking, verify arrival via **200m GPS** or **4-digit Venue PIN**, and settle **UPI** wages cleanly.*
+*From Grand Sadhyas in Kochi to Royal Nikah banquets in Thrissur — agencies post live shifts, crew claim slots with zero overbooking, verify arrival with a **4-digit Venue PIN**, and settle **UPI** wages cleanly.*
 
 </div>
 
@@ -19,10 +19,11 @@
 
 | Capability | How It Works |
 | :--- | :--- |
+| **Signed Auth & RBAC** | `itsdangerous` HMAC-signed bearer tokens (`7-day` TTL), strict `@require_auth("admin" \| "crew")` decorators, IDOR ownership checks, and `venue_pin` redaction from crew/public endpoints. |
 | **Concurrency-Safe Shift Claiming** | `POST /api/bookings` executes inside SQLite `BEGIN IMMEDIATE` so simultaneous crew requests can never exceed `slots_needed`. |
-| **Dual Venue Gate Verification** | Crew verify arrival at the banquet hall using **Haversine GPS (`<= 200m`)** or an event-specific **4-digit Venue PIN**. |
+| **4-Digit Venue PIN Gate** | Crew verify arrival at the banquet hall using the event's auto-generated **4-digit Venue PIN** with a 4-box keypad and radar pulse feedback. |
 | **Auto-Linked UPI Wage Ledger** | Verified check-in automatically creates a `pending` payout tied to the worker's UPI ID; agencies settle with a UPI Ref ID and export **CSV wage sheets**. |
-| **Kerala Kasavu & Banana Leaf UI** | Editorial `#FAF7F0` Kasavu cotton canvas, `#143D29` Banana Leaf green dispatch cards, `#C69320` gold hairline borders, custom animated SVG `<KasavuDivider />`, **Anime.js v4**, and **Motion (`layoutId`)** tabs. |
+| **Mobile-First Kasavu & Banana Leaf UI** | Editorial `#FAF7F0` Kasavu cotton canvas, `#143D29` Banana Leaf green dispatch console, `#C69320` gold hairline borders, mobile hamburger drawer, animated `<KasavuDivider />`, **Anime.js v4**, and **Motion**. |
 
 ---
 
@@ -30,10 +31,9 @@
 
 ```mermaid
 flowchart LR
-    A["Agency Posts Shift<br/>(GPS + 4-Digit PIN)"] --> B["Crew Claims Slot<br/>(BEGIN IMMEDIATE Lock)"]
-    B --> C{"Venue Gate Check-In"}
-    C -->|"GPS <= 200m"| D["Attendance Verified"]
-    C -->|"4-Digit Venue PIN"| D
+    A["Agency Posts Shift<br/>(Auto 4-Digit Venue PIN)"] --> B["Crew Claims Slot<br/>(BEGIN IMMEDIATE Lock)"]
+    B --> C["Venue Gate Check-In<br/>(4-Digit PIN Verify)"]
+    C --> D["Attendance Verified"]
     D --> E["Pending UPI Payout"]
     E --> F["Agency Marks Paid<br/>& Exports CSV"]
 ```
@@ -43,11 +43,11 @@ flowchart LR
 ## Project Structure
 
 ```text
-virunnu/
+Virunnu/
 ├── .gitignore
 ├── README.md
 ├── backend/
-│   ├── app.py              # Flask REST API, Haversine GPS, CSV export
+│   ├── app.py              # Flask REST API, signed token auth, RBAC, CSV export
 │   ├── database.py         # 5-table SQLite schema + Kerala demo seeder
 │   ├── requirements.txt
 │   └── virunnu.db          # Auto-created & seeded on first run
@@ -58,7 +58,7 @@ virunnu/
     └── src/
         ├── styles/tokens.css
         ├── hooks/useAnimeScope.js
-        ├── components/     # Navbar, KasavuDivider, AuthModal, AnimatedCounter
+        ├── components/     # Navbar (with mobile drawer), KasavuDivider, AuthModal, AnimatedCounter
         ├── pages/          # LandingPage, AdminDashboard, CrewDashboard
         └── App.jsx
 ```
@@ -102,14 +102,15 @@ Pre-seeded automatically on first run (also available via **1-Click Demo Fill** 
 
 ## REST API Reference
 
-| Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `POST` | `/api/register` · `/api/login` | Account creation & authentication |
-| `GET` | `/api/public-stats` | Live banquet counts & featured shifts for Landing Page |
-| `GET` / `POST` | `/api/events` | List shifts with remaining slots / Publish event + auto PIN |
-| `GET` | `/api/events/<id>/roster` | Admin crew roster, attendance method & payout status |
-| `POST` | `/api/bookings` | Atomic shift claim (`BEGIN IMMEDIATE`) |
-| `GET` | `/api/crew/<id>/dashboard` | Crew wallet summary & shift history |
-| `POST` | `/api/checkin` | Verify via Haversine GPS (`<= 200m`) or 4-digit Venue PIN |
-| `POST` | `/api/payouts/<id>/pay` | Settle payout with UPI transaction reference |
-| `GET` | `/api/events/<id>/export-csv` | Download event attendance & wage sheet CSV |
+| Method | Endpoint | Auth | Purpose |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/register` · `/api/login` | Public | Account creation & signed token login |
+| `GET` | `/api/me` | Bearer | Verify current session & user profile |
+| `GET` | `/api/public-stats` | Public | Live banquet counts & featured shifts for Landing Page |
+| `GET` / `POST` | `/api/events` | Bearer | List shifts (`venue_pin` admin-only) / Publish event + auto PIN |
+| `GET` | `/api/events/<id>/roster` | Admin | Crew roster, attendance & payout status |
+| `POST` | `/api/bookings` | Crew | Atomic shift claim (`BEGIN IMMEDIATE`) |
+| `GET` | `/api/crew/<id>/dashboard` | Crew | Crew wallet summary & shift history (IDOR-protected) |
+| `POST` | `/api/checkin` | Crew | Verify arrival via 4-digit Venue PIN |
+| `POST` | `/api/payouts/<id>/pay` | Admin | Settle payout with UPI transaction reference |
+| `GET` | `/api/events/<id>/export-csv` | Admin | Download event attendance & wage sheet CSV |
