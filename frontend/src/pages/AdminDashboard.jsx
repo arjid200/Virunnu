@@ -15,7 +15,7 @@ import { useAnimeScope } from "../hooks/useAnimeScope";
 
 const EDITORIAL_EASE = [0.22, 1, 0.36, 1];
 
-export function AdminDashboard({ user }) {
+export function AdminDashboard({ user, token, onUnauthorized }) {
   const [events, setEvents] = useState([]);
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [roster, setRoster] = useState([]);
@@ -45,9 +45,18 @@ export function AdminDashboard({ user }) {
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState("");
 
+  const authHeaders = useMemo(
+    () => ({ Authorization: `Bearer ${token}` }),
+    [token]
+  );
+
   const fetchEvents = useCallback(async () => {
     try {
-      const res = await fetch("/api/events");
+      const res = await fetch("/api/events", { headers: authHeaders });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
       const data = await res.json();
       const list = data.events || [];
       setEvents(list);
@@ -57,16 +66,22 @@ export function AdminDashboard({ user }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authHeaders, onUnauthorized]);
 
   const fetchRoster = useCallback(async (eventId) => {
     if (!eventId) return;
-    const res = await fetch(`/api/events/${eventId}/roster`);
+    const res = await fetch(`/api/events/${eventId}/roster`, {
+      headers: authHeaders,
+    });
+    if (res.status === 401) {
+      onUnauthorized?.();
+      return;
+    }
     const data = await res.json();
     if (res.ok) {
       setRoster(data.roster || []);
     }
-  }, []);
+  }, [authHeaders, onUnauthorized]);
 
   useEffect(() => {
     fetchEvents();
@@ -122,16 +137,19 @@ export function AdminDashboard({ user }) {
     try {
       const res = await fetch("/api/events", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           ...form,
-          admin_id: user.id,
           slots_needed: Number(form.slots_needed),
           pay_amount: Number(form.pay_amount),
           lat: Number(form.lat),
           lng: Number(form.lng),
         }),
       });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setFormError(data.error || "Could not create event.");
@@ -152,9 +170,13 @@ export function AdminDashboard({ user }) {
     try {
       const res = await fetch(`/api/payouts/${payoutId}/pay`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({ transaction_ref: ref }),
       });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
       if (res.ok) {
         await fetchRoster(selectedEventId);
         setStatusBanner(`Payout settled with UPI Ref ${ref}`);
@@ -162,6 +184,25 @@ export function AdminDashboard({ user }) {
     } finally {
       setPayingId(null);
     }
+  };
+
+  const handleExportCsv = async (e, eventId) => {
+    e.stopPropagation();
+    const res = await fetch(`/api/events/${eventId}/export-csv`, {
+      headers: authHeaders,
+    });
+    if (res.status === 401) {
+      onUnauthorized?.();
+      return;
+    }
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `virunnu_event_${eventId}_wages.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -356,14 +397,14 @@ export function AdminDashboard({ user }) {
                     <span className="mono" style={{ fontWeight: 600 }}>
                       {ev.booked_count} / {ev.slots_needed} Filled
                     </span>
-                    <a
-                      href={`/api/events/${ev.id}/export-csv`}
-                      onClick={(e) => e.stopPropagation()}
+                    <button
+                      type="button"
+                      onClick={(e) => handleExportCsv(e, ev.id)}
                       className="btn btn-secondary btn-sm"
                       style={{ padding: "4px 9px", fontSize: "0.74rem" }}
                     >
                       <Download size={12} /> Export Wage CSV
-                    </a>
+                    </button>
                   </div>
 
                   <div className="slot-bar-track">

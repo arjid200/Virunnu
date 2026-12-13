@@ -23,6 +23,7 @@ npm-debug.log*
 # Environment & IDE
 .env
 .env.local
+backend/.secret_key
 .vscode/
 .idea/
 .DS_Store

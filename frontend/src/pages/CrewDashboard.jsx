@@ -20,7 +20,7 @@ const TABS = [
   { id: "payouts", label: "Payout History" },
 ];
 
-export function CrewDashboard({ user }) {
+export function CrewDashboard({ user, token, onUnauthorized }) {
   const [activeTab, setActiveTab] = useState("available");
   const [events, setEvents] = useState([]);
   const [dashboard, setDashboard] = useState({
@@ -43,16 +43,25 @@ export function CrewDashboard({ user }) {
   const [radarActiveId, setRadarActiveId] = useState(null);
   const pinBoxRefs = useRef({});
 
+  const authHeaders = useMemo(
+    () => ({ Authorization: `Bearer ${token}` }),
+    [token]
+  );
+
   const loadData = useCallback(async () => {
     const [evRes, dashRes] = await Promise.all([
-      fetch(`/api/events?crew_id=${user.id}`),
-      fetch(`/api/crew/${user.id}/dashboard`),
+      fetch(`/api/events`, { headers: authHeaders }),
+      fetch(`/api/crew/${user.id}/dashboard`, { headers: authHeaders }),
     ]);
+    if (evRes.status === 401 || dashRes.status === 401) {
+      onUnauthorized?.();
+      return;
+    }
     const evData = await evRes.json();
     const dashData = await dashRes.json();
     if (evRes.ok) setEvents(evData.events || []);
     if (dashRes.ok) setDashboard(dashData);
-  }, [user.id]);
+  }, [user.id, authHeaders, onUnauthorized]);
 
   useEffect(() => {
     loadData();
@@ -92,9 +101,13 @@ export function CrewDashboard({ user }) {
     try {
       const res = await fetch("/api/bookings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event_id: eventId, crew_id: user.id }),
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({ event_id: eventId }),
       });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setFeedback({ type: "error", text: data.error || "Could not claim shift." });
@@ -143,9 +156,13 @@ export function CrewDashboard({ user }) {
     try {
       const res = await fetch("/api/checkin", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({ booking_id: bookingId, pin }),
       });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setFeedback({ type: "error", text: data.error || "PIN verification failed." });

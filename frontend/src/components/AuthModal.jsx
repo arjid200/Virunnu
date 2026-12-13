@@ -64,7 +64,7 @@ export function AuthModal({ isOpen, initialMode = "login", initialRole = "crew",
         setError(data.error || "Authentication failed.");
         return;
       }
-      onAuthSuccess(data.user);
+      onAuthSuccess(data.user, data.token);
       onClose();
     } catch {
       setError("Unable to reach server. Check that Flask backend is running.");

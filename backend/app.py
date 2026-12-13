@@ -1,10 +1,15 @@
 import csv
 import io
+import os
 import random
+import re
+import secrets
 import sqlite3
 from datetime import datetime
-from flask import Flask, Response, jsonify, request
+from functools import wraps
+from flask import Flask, Response, g, jsonify, request
 from flask_cors import CORS
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import get_db_connection, init_db
@@ -14,6 +19,87 @@ CORS(app)
 
 # Ensure database is initialized & seeded on startup
 init_db()
+
+SECRET_KEY_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), ".secret_key"
+)
+
+
+def load_or_create_secret_key():
+    env_key = os.environ.get("VIRUNNU_SECRET_KEY")
+    if env_key:
+        return env_key
+    if os.path.exists(SECRET_KEY_PATH):
+        with open(SECRET_KEY_PATH, "r", encoding="utf-8") as f:
+            key = f.read().strip()
+            if key:
+                return key
+    key = secrets.token_hex(32)
+    with open(SECRET_KEY_PATH, "w", encoding="utf-8") as f:
+        f.write(key)
+    return key
+
+
+TOKEN_SERIALIZER = URLSafeTimedSerializer(load_or_create_secret_key())
+TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 7  # 7 days
+
+
+def issue_token(user_row):
+    return TOKEN_SERIALIZER.dumps(
+        {"uid": user_row["id"], "role": user_row["role"]},
+        salt="virunnu-auth-v1",
+    )
+
+
+def verify_token(token):
+    if not token:
+        return None
+    try:
+        data = TOKEN_SERIALIZER.loads(
+            token, salt="virunnu-auth-v1", max_age=TOKEN_MAX_AGE_SECONDS
+        )
+        return data
+    except (BadSignature, SignatureExpired):
+        return None
+
+
+def get_bearer_user():
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        return None
+    token = auth_header[7:].strip()
+    payload = verify_token(token)
+    if not payload:
+        return None
+
+    conn = get_db_connection()
+    try:
+        user_row = conn.execute(
+            "SELECT id, name, phone, role, agency_code, upi_id FROM users WHERE id = ?",
+            (payload["uid"],),
+        ).fetchone()
+        if not user_row or user_row["role"] != payload.get("role"):
+            return None
+        return dict(user_row)
+    finally:
+        conn.close()
+
+
+def require_auth(required_role=None):
+    def decorator(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            user = get_bearer_user()
+            if not user:
+                return jsonify({"error": "Authentication required."}), 401
+            if required_role and user["role"] != required_role:
+                return jsonify({"error": f"Forbidden: {required_role} access required."}), 403
+            g.current_user = user
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
 
 
 def serialize_user(row):
@@ -50,6 +136,12 @@ def health():
     return jsonify({"status": "ok", "service": "virunnu-api"})
 
 
+@app.route("/api/me", methods=["GET"])
+@require_auth()
+def current_user():
+    return jsonify({"user": g.current_user})
+
+
 @app.route("/api/register", methods=["POST"])
 def register():
     data = request.get_json(silent=True) or {}
@@ -62,12 +154,16 @@ def register():
 
     if not name or not phone or not password:
         return jsonify({"error": "Name, phone, and password are required."}), 400
+    if not re.fullmatch(r"\d{10,15}", phone):
+        return jsonify({"error": "Phone number must be 10–15 digits."}), 400
+    if len(password) < 6:
+        return jsonify({"error": "Password must be at least 6 characters."}), 400
     if role not in ("admin", "crew"):
         return jsonify({"error": "Role must be 'admin' or 'crew'."}), 400
     if role == "admin" and not agency_code:
         agency_code = f"KL{random.randint(1000, 9999)}"
-    if role == "crew" and not upi_id:
-        return jsonify({"error": "UPI ID is required for crew registration."}), 400
+    if role == "crew" and (not upi_id or "@" not in upi_id):
+        return jsonify({"error": "A valid UPI ID (e.g. name@okaxis) is required."}), 400
 
     pw_hash = generate_password_hash(password)
     conn = get_db_connection()
@@ -83,7 +179,15 @@ def register():
         user_row = conn.execute(
             "SELECT * FROM users WHERE phone = ?", (phone,)
         ).fetchone()
-        return jsonify({"user": serialize_user(user_row)}), 201
+        return (
+            jsonify(
+                {
+                    "user": serialize_user(user_row),
+                    "token": issue_token(user_row),
+                }
+            ),
+            201,
+        )
     except sqlite3.IntegrityError:
         return jsonify({"error": "An account with this phone number already exists."}), 409
     finally:
@@ -106,7 +210,15 @@ def login():
         ).fetchone()
         if not user_row or not check_password_hash(user_row["password_hash"], password):
             return jsonify({"error": "Invalid phone number or password."}), 401
-        return jsonify({"user": serialize_user(user_row)}), 200
+        return (
+            jsonify(
+                {
+                    "user": serialize_user(user_row),
+                    "token": issue_token(user_row),
+                }
+            ),
+            200,
+        )
     finally:
         conn.close()
 
@@ -169,28 +281,51 @@ def public_stats():
 
 
 @app.route("/api/events", methods=["GET"])
+@require_auth()
 def list_events():
-    crew_id = request.args.get("crew_id", type=int)
+    user = g.current_user
     conn = get_db_connection()
     try:
-        rows = conn.execute(
-            """
-            SELECT
-                e.*,
-                u.name AS agency_name,
-                COUNT(b.id) AS booked_count
-            FROM events e
-            JOIN users u ON u.id = e.admin_id
-            LEFT JOIN bookings b ON b.event_id = e.id
-            GROUP BY e.id
-            ORDER BY e.event_date ASC, e.shift_start ASC
-            """
-        ).fetchall()
+        if user["role"] == "admin":
+            rows = conn.execute(
+                """
+                SELECT
+                    e.id, e.admin_id, e.title, e.role_type, e.venue_name, e.city,
+                    e.lat, e.lng, e.event_date, e.shift_start, e.shift_end,
+                    e.slots_needed, e.pay_amount, e.venue_pin, e.status,
+                    u.name AS agency_name,
+                    COUNT(b.id) AS booked_count
+                FROM events e
+                JOIN users u ON u.id = e.admin_id
+                LEFT JOIN bookings b ON b.event_id = e.id
+                WHERE e.admin_id = ?
+                GROUP BY e.id
+                ORDER BY e.event_date ASC, e.shift_start ASC
+                """,
+                (user["id"],),
+            ).fetchall()
+        else:
+            # Never leak venue_pin to crew accounts
+            rows = conn.execute(
+                """
+                SELECT
+                    e.id, e.admin_id, e.title, e.role_type, e.venue_name, e.city,
+                    e.lat, e.lng, e.event_date, e.shift_start, e.shift_end,
+                    e.slots_needed, e.pay_amount, e.status,
+                    u.name AS agency_name,
+                    COUNT(b.id) AS booked_count
+                FROM events e
+                JOIN users u ON u.id = e.admin_id
+                LEFT JOIN bookings b ON b.event_id = e.id
+                GROUP BY e.id
+                ORDER BY e.event_date ASC, e.shift_start ASC
+                """
+            ).fetchall()
 
         booked_event_ids = set()
-        if crew_id is not None:
+        if user["role"] == "crew":
             crew_bookings = conn.execute(
-                "SELECT event_id FROM bookings WHERE crew_id = ?", (crew_id,)
+                "SELECT event_id FROM bookings WHERE crew_id = ?", (user["id"],)
             ).fetchall()
             booked_event_ids = {row["event_id"] for row in crew_bookings}
 
@@ -207,10 +342,10 @@ def list_events():
 
 
 @app.route("/api/events", methods=["POST"])
+@require_auth("admin")
 def create_event():
     data = request.get_json(silent=True) or {}
     required = [
-        "admin_id",
         "title",
         "role_type",
         "venue_name",
@@ -226,7 +361,7 @@ def create_event():
         return jsonify({"error": f"Missing fields: {', '.join(missing)}"}), 400
 
     try:
-        admin_id = int(data["admin_id"])
+        admin_id = g.current_user["id"]
         slots_needed = int(data["slots_needed"])
         pay_amount = int(data["pay_amount"])
         lat = float(data.get("lat") if data.get("lat") not in (None, "") else 9.9894)
@@ -240,12 +375,6 @@ def create_event():
     venue_pin = f"{random.randint(1000, 9999)}"
     conn = get_db_connection()
     try:
-        admin_row = conn.execute(
-            "SELECT id, role FROM users WHERE id = ?", (admin_id,)
-        ).fetchone()
-        if not admin_row or admin_row["role"] != "admin":
-            return jsonify({"error": "Valid admin_id is required."}), 403
-
         cursor = conn.execute(
             """
             INSERT INTO events (
@@ -283,12 +412,15 @@ def create_event():
 
 
 @app.route("/api/events/<int:event_id>/roster", methods=["GET"])
+@require_auth("admin")
 def event_roster(event_id):
     conn = get_db_connection()
     try:
         event = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
         if not event:
             return jsonify({"error": "Event not found."}), 404
+        if event["admin_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: you do not own this event."}), 403
 
         rows = conn.execute(
             """
@@ -322,17 +454,17 @@ def event_roster(event_id):
 
 
 @app.route("/api/bookings", methods=["POST"])
+@require_auth("crew")
 def create_booking():
     data = request.get_json(silent=True) or {}
     event_id = data.get("event_id")
-    crew_id = data.get("crew_id")
+    crew_id = g.current_user["id"]
 
-    if not event_id or not crew_id:
-        return jsonify({"error": "event_id and crew_id are required."}), 400
+    if not event_id:
+        return jsonify({"error": "event_id is required."}), 400
 
     conn = get_db_connection()
     try:
-        # BEGIN IMMEDIATE acquires a write lock up-front to prevent race conditions
         conn.execute("BEGIN IMMEDIATE")
 
         event = conn.execute(
@@ -344,13 +476,6 @@ def create_booking():
         if event["status"] != "open":
             conn.rollback()
             return jsonify({"error": "Event is no longer open for booking."}), 400
-
-        crew = conn.execute(
-            "SELECT id, role FROM users WHERE id = ?", (crew_id,)
-        ).fetchone()
-        if not crew or crew["role"] != "crew":
-            conn.rollback()
-            return jsonify({"error": "Valid crew account required."}), 403
 
         existing = conn.execute(
             "SELECT id FROM bookings WHERE event_id = ? AND crew_id = ?",
@@ -386,15 +511,13 @@ def create_booking():
 
 
 @app.route("/api/crew/<int:crew_id>/dashboard", methods=["GET"])
+@require_auth("crew")
 def crew_dashboard(crew_id):
+    if crew_id != g.current_user["id"]:
+        return jsonify({"error": "Forbidden: cannot view another crew member's dashboard."}), 403
+
     conn = get_db_connection()
     try:
-        crew = conn.execute(
-            "SELECT id, name, phone, role, upi_id FROM users WHERE id = ?", (crew_id,)
-        ).fetchone()
-        if not crew:
-            return jsonify({"error": "Crew member not found."}), 404
-
         shifts = conn.execute(
             """
             SELECT
@@ -442,7 +565,7 @@ def crew_dashboard(crew_id):
 
         return jsonify(
             {
-                "crew": dict(crew),
+                "crew": g.current_user,
                 "summary": {
                     "total_paid": total_paid,
                     "pending_clearance": pending_clearance,
@@ -459,6 +582,7 @@ def crew_dashboard(crew_id):
 
 
 @app.route("/api/checkin", methods=["POST"])
+@require_auth("crew")
 def venue_checkin():
     data = request.get_json(silent=True) or {}
     booking_id = data.get("booking_id")
@@ -473,6 +597,7 @@ def venue_checkin():
             """
             SELECT
                 b.id AS booking_id,
+                b.crew_id,
                 e.venue_pin,
                 e.pay_amount,
                 a.id AS attendance_id
@@ -486,6 +611,8 @@ def venue_checkin():
 
         if not row:
             return jsonify({"error": "Booking not found."}), 404
+        if row["crew_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: booking belongs to another crew member."}), 403
         if row["attendance_id"] is not None:
             return jsonify({"error": "Attendance is already verified for this shift."}), 409
 
@@ -528,6 +655,7 @@ def venue_checkin():
 
 
 @app.route("/api/payouts/<int:payout_id>/pay", methods=["POST"])
+@require_auth("admin")
 def mark_payout_paid(payout_id):
     data = request.get_json(silent=True) or {}
     transaction_ref = (data.get("transaction_ref") or "").strip()
@@ -537,10 +665,19 @@ def mark_payout_paid(payout_id):
     conn = get_db_connection()
     try:
         payout = conn.execute(
-            "SELECT * FROM payouts WHERE id = ?", (payout_id,)
+            """
+            SELECT p.*, e.admin_id
+            FROM payouts p
+            JOIN bookings b ON b.id = p.booking_id
+            JOIN events e ON e.id = b.event_id
+            WHERE p.id = ?
+            """,
+            (payout_id,),
         ).fetchone()
         if not payout:
             return jsonify({"error": "Payout record not found."}), 404
+        if payout["admin_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: you do not own this event."}), 403
         if payout["status"] == "paid":
             return jsonify({"error": "Payout has already been settled."}), 409
 
@@ -563,12 +700,15 @@ def mark_payout_paid(payout_id):
 
 
 @app.route("/api/events/<int:event_id>/export-csv", methods=["GET"])
+@require_auth("admin")
 def export_event_csv(event_id):
     conn = get_db_connection()
     try:
         event = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
         if not event:
             return jsonify({"error": "Event not found."}), 404
+        if event["admin_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: you do not own this event."}), 403
 
         rows = conn.execute(
             """
