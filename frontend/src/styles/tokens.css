@@ -330,9 +330,16 @@ select {
   }
 }
 
+.nav-mobile-toggle {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .nav-links-desktop {
     display: none !important;
+  }
+  .nav-mobile-toggle {
+    display: inline-flex !important;
   }
 }
 
