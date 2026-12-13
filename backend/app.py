@@ -1,6 +1,5 @@
 import csv
 import io
-import math
 import random
 import sqlite3
 from datetime import datetime
@@ -15,22 +14,6 @@ CORS(app)
 
 # Ensure database is initialized & seeded on startup
 init_db()
-
-
-def haversine_meters(lat1, lng1, lat2, lng2):
-    """Calculate distance in meters between two WGS84 coordinates."""
-    earth_radius_m = 6371000.0
-    phi1 = math.radians(float(lat1))
-    phi2 = math.radians(float(lat2))
-    d_phi = math.radians(float(lat2) - float(lat1))
-    d_lambda = math.radians(float(lng2) - float(lng1))
-
-    a = (
-        math.sin(d_phi / 2.0) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
-    )
-    c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
-    return earth_radius_m * c
 
 
 def serialize_user(row):
@@ -480,11 +463,9 @@ def venue_checkin():
     data = request.get_json(silent=True) or {}
     booking_id = data.get("booking_id")
     pin = (data.get("pin") or "").strip()
-    lat = data.get("lat")
-    lng = data.get("lng")
 
-    if not booking_id:
-        return jsonify({"error": "booking_id is required."}), 400
+    if not booking_id or not pin:
+        return jsonify({"error": "booking_id and 4-digit Venue PIN are required."}), 400
 
     conn = get_db_connection()
     try:
@@ -492,8 +473,6 @@ def venue_checkin():
             """
             SELECT
                 b.id AS booking_id,
-                e.lat AS venue_lat,
-                e.lng AS venue_lng,
                 e.venue_pin,
                 e.pay_amount,
                 a.id AS attendance_id
@@ -510,43 +489,17 @@ def venue_checkin():
         if row["attendance_id"] is not None:
             return jsonify({"error": "Attendance is already verified for this shift."}), 409
 
-        verified_by = None
-        distance_m = None
-
-        if pin:
-            if pin != row["venue_pin"]:
-                return jsonify({"error": "Incorrect 4-digit Venue PIN."}), 400
-            verified_by = "pin"
-        elif lat is not None and lng is not None:
-            try:
-                distance_m = haversine_meters(
-                    lat, lng, row["venue_lat"], row["venue_lng"]
-                )
-            except (ValueError, TypeError):
-                return jsonify({"error": "Invalid GPS coordinates."}), 400
-
-            if distance_m > 200.0:
-                return (
-                    jsonify(
-                        {
-                            "error": f"You are {round(distance_m)}m away from the venue (must be within 200m). Use the 4-digit Venue PIN instead.",
-                            "distance_meters": round(distance_m, 1),
-                        }
-                    ),
-                    400,
-                )
-            verified_by = "gps"
-        else:
-            return jsonify({"error": "Provide either GPS coordinates or 4-digit Venue PIN."}), 400
+        if pin != row["venue_pin"]:
+            return jsonify({"error": "Incorrect 4-digit Venue PIN."}), 400
 
         now_iso = datetime.now().isoformat(timespec="seconds")
         conn.execute("BEGIN IMMEDIATE")
         conn.execute(
             """
             INSERT INTO attendance (booking_id, check_in_time, verified_by)
-            VALUES (?, ?, ?)
+            VALUES (?, ?, 'pin')
             """,
-            (booking_id, now_iso, verified_by),
+            (booking_id, now_iso),
         )
         conn.execute(
             """
@@ -560,10 +513,9 @@ def venue_checkin():
         return (
             jsonify(
                 {
-                    "message": "Venue check-in verified.",
-                    "verified_by": verified_by,
+                    "message": "Venue check-in verified via 4-digit PIN.",
+                    "verified_by": "pin",
                     "check_in_time": now_iso,
-                    "distance_meters": round(distance_m, 1) if distance_m is not None else None,
                 }
             ),
             201,

@@ -5,7 +5,6 @@ import {
   Check,
   Copy,
   Download,
-  LocateFixed,
   MapPin,
   Plus,
   Users,
@@ -114,25 +113,6 @@ export function AdminDashboard({ user }) {
     navigator.clipboard?.writeText(code);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 1800);
-  };
-
-  const handleUseLocation = () => {
-    if (!navigator.geolocation) {
-      setFormError("Geolocation is not supported by your browser.");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setForm((prev) => ({
-          ...prev,
-          lat: pos.coords.latitude.toFixed(4),
-          lng: pos.coords.longitude.toFixed(4),
-        }));
-      },
-      () => {
-        setFormError("Unable to access GPS location. Default Kochi coordinates kept.");
-      }
-    );
   };
 
   const handleCreateEvent = async (e) => {
@@ -660,42 +640,6 @@ export function AdminDashboard({ user }) {
                       required
                       value={form.pay_amount}
                       onChange={(e) => setForm({ ...form, pay_amount: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    padding: "12px",
-                    background: "var(--bg-kasavu)",
-                    borderRadius: "var(--radius-md)",
-                    border: "1px solid var(--border-hairline)",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <span className="field-label" style={{ margin: 0 }}>
-                      Venue GPS Coordinates (200m Geofence)
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={handleUseLocation}
-                    >
-                      <LocateFixed size={13} /> Use My Current Location
-                    </button>
-                  </div>
-                  <div className="grid-2" style={{ gap: "8px" }}>
-                    <input
-                      className="input mono"
-                      value={form.lat}
-                      onChange={(e) => setForm({ ...form, lat: e.target.value })}
-                      placeholder="Latitude"
-                    />
-                    <input
-                      className="input mono"
-                      value={form.lng}
-                      onChange={(e) => setForm({ ...form, lng: e.target.value })}
-                      placeholder="Longitude"
                     />
                   </div>
                 </div>

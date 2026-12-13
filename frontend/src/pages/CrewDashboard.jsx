@@ -7,7 +7,6 @@ import {
   Clock,
   ExternalLink,
   KeyRound,
-  LocateFixed,
   MapPin,
   Search,
   Wallet,
@@ -121,6 +120,15 @@ export function CrewDashboard({ user }) {
     }
   };
 
+  const handlePinKeyDown = (bookingId, idx, e) => {
+    if (e.key === "Backspace") {
+      const current = pinInputs[bookingId] || ["", "", "", ""];
+      if (!current[idx] && idx > 0) {
+        pinBoxRefs.current[`${bookingId}-${idx - 1}`]?.focus();
+      }
+    }
+  };
+
   const handlePinCheckIn = async (bookingId) => {
     const digits = pinInputs[bookingId] || ["", "", "", ""];
     const pin = digits.join("");
@@ -154,54 +162,6 @@ export function CrewDashboard({ user }) {
     }
   };
 
-  const handleGpsCheckIn = (bookingId) => {
-    if (!navigator.geolocation) {
-      setFeedback({ type: "error", text: "Browser GPS not available. Use 4-digit Venue PIN." });
-      return;
-    }
-    setCheckingInId(bookingId);
-    setRadarActiveId(bookingId);
-    setFeedback({ type: "", text: "" });
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const res = await fetch("/api/checkin", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              booking_id: bookingId,
-              lat: pos.coords.latitude,
-              lng: pos.coords.longitude,
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            setFeedback({ type: "error", text: data.error || "GPS check-in failed." });
-            return;
-          }
-          await loadData();
-          setFeedback({
-            type: "success",
-            text: `GPS Check-in verified (${data.distance_meters}m from venue)!`,
-          });
-        } finally {
-          setCheckingInId(null);
-          setTimeout(() => setRadarActiveId(null), 1200);
-        }
-      },
-      () => {
-        setCheckingInId(null);
-        setRadarActiveId(null);
-        setFeedback({
-          type: "error",
-          text: "Location permission denied. Enter the 4-digit Venue PIN from your supervisor.",
-        });
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
-  };
-
   const completedPayoutShifts = useMemo(
     () => dashboard.shifts.filter((s) => s.payout_id !== null),
     [dashboard.shifts]
@@ -211,7 +171,7 @@ export function CrewDashboard({ user }) {
     <div ref={cascadeRef} className="container" style={{ padding: "28px 24px 64px" }}>
       {/* Kasavu-Green Earnings Wallet Banner */}
       <div
-        className="card-leaf"
+        className="card-leaf crew-wallet-banner"
         style={{
           padding: "24px 28px",
           marginBottom: "24px",
@@ -539,6 +499,7 @@ export function CrewDashboard({ user }) {
 
                   {!isVerified ? (
                     <div
+                      className="pin-checkin-box"
                       style={{
                         padding: "16px",
                         borderRadius: "var(--radius-md)",
@@ -552,32 +513,15 @@ export function CrewDashboard({ user }) {
                       }}
                     >
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: "0.9rem", marginBottom: "4px" }}>
-                          Verify Arrival at Venue Gate
+                        <div style={{ fontWeight: 700, fontSize: "0.92rem", marginBottom: "4px" }}>
+                          Verify Arrival with 4-Digit Venue PIN
                         </div>
                         <div style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
-                          Use GPS within 200m of venue or enter the 4-digit PIN (Demo PIN: <span className="mono">4829</span>).
+                          Ask your catering supervisor for the Venue PIN (Demo PIN: <span className="mono" style={{ fontWeight: 700 }}>4829</span>).
                         </div>
                       </div>
 
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
-                        <motion.button
-                          whileTap={{ scale: 0.98 }}
-                          type="button"
-                          disabled={checkingInId === s.booking_id}
-                          onClick={() => handleGpsCheckIn(s.booking_id)}
-                          className="btn btn-primary btn-sm"
-                          style={{
-                            position: "relative",
-                            boxShadow:
-                              radarActiveId === s.booking_id
-                                ? "0 0 0 6px rgba(200, 75, 40, 0.22)"
-                                : "none",
-                          }}
-                        >
-                          <LocateFixed size={15} /> Verify via GPS
-                        </motion.button>
-
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                           {[0, 1, 2, 3].map((idx) => (
                             <input
@@ -590,27 +534,36 @@ export function CrewDashboard({ user }) {
                               maxLength={1}
                               value={digits[idx]}
                               onChange={(e) => handlePinDigit(s.booking_id, idx, e.target.value)}
+                              onKeyDown={(e) => handlePinKeyDown(s.booking_id, idx, e)}
                               className="input mono"
                               style={{
-                                width: "38px",
-                                height: "38px",
+                                width: "42px",
+                                height: "42px",
                                 textAlign: "center",
                                 padding: 0,
                                 fontWeight: 700,
-                                fontSize: "1rem",
+                                fontSize: "1.05rem",
                               }}
                             />
                           ))}
-                          <motion.button
-                            whileTap={{ scale: 0.98 }}
-                            type="button"
-                            disabled={checkingInId === s.booking_id}
-                            onClick={() => handlePinCheckIn(s.booking_id)}
-                            className="btn btn-gold btn-sm"
-                          >
-                            <KeyRound size={14} /> Verify PIN
-                          </motion.button>
                         </div>
+                        <motion.button
+                          whileTap={{ scale: 0.98 }}
+                          type="button"
+                          disabled={checkingInId === s.booking_id}
+                          onClick={() => handlePinCheckIn(s.booking_id)}
+                          className="btn btn-gold btn-sm"
+                          style={{
+                            height: "42px",
+                            padding: "0 16px",
+                            boxShadow:
+                              radarActiveId === s.booking_id
+                                ? "0 0 0 6px rgba(200, 75, 40, 0.22)"
+                                : "none",
+                          }}
+                        >
+                          <KeyRound size={15} /> Verify PIN
+                        </motion.button>
                       </div>
                     </div>
                   ) : (

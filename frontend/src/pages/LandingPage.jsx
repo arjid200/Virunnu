@@ -6,7 +6,6 @@ import {
   Calendar,
   CheckCircle2,
   KeyRound,
-  LocateFixed,
   MapPin,
   ShieldCheck,
   Sparkles,
@@ -54,6 +53,32 @@ export function LandingPage({ onOpenAuth }) {
       delay: stagger(70),
       ease: "outExpo",
     });
+
+    const scrollCards = document.querySelectorAll(".scroll-card");
+    scrollCards.forEach((el) => {
+      el.style.opacity = "0";
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .map((e) => e.target);
+        if (visible.length > 0) {
+          animate(visible, {
+            opacity: [0, 1],
+            y: [24, 0],
+            duration: 520,
+            delay: stagger(85),
+            ease: "outExpo",
+          });
+          visible.forEach((el) => observer.unobserve(el));
+        }
+      },
+      { threshold: 0.15 }
+    );
+
+    scrollCards.forEach((el) => observer.observe(el));
   }, []);
 
   return (
@@ -71,6 +96,7 @@ export function LandingPage({ onOpenAuth }) {
         {/* Subtle Nilavilakku / Banana Leaf Line Motif */}
         <svg
           aria-hidden="true"
+          className="nilavilakku-float"
           viewBox="0 0 500 500"
           fill="none"
           style={{
@@ -157,8 +183,7 @@ export function LandingPage({ onOpenAuth }) {
               >
                 From Grand Sadhyas in Kochi to Royal Nikah banquets in Thrissur —
                 agencies post live shifts, crew claim slots with zero overbooking,
-                verify arrival via <strong style={{ color: "var(--ink-primary)" }}>200m GPS</strong> or{" "}
-                <strong style={{ color: "var(--ink-primary)" }}>4-digit Venue PIN</strong>, and settle UPI wages cleanly.
+                verify arrival with a <strong style={{ color: "var(--ink-primary)" }}>4-digit Venue PIN</strong>, and settle UPI wages cleanly.
               </p>
 
               <div
@@ -198,7 +223,7 @@ export function LandingPage({ onOpenAuth }) {
 
               {/* KPI Telemetry Bar */}
               <div
-                className="hero-reveal"
+                className="hero-reveal hero-kpi-grid"
                 style={{
                   display: "grid",
                   gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
@@ -217,7 +242,7 @@ export function LandingPage({ onOpenAuth }) {
                     Active Banquets
                   </div>
                 </div>
-                <div style={{ borderLeft: "1px solid var(--border-hairline)", paddingLeft: "16px" }}>
+                <div className="hero-kpi-divider" style={{ borderLeft: "1px solid var(--border-hairline)", paddingLeft: "16px" }}>
                   <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--green-leaf)" }}>
                     <AnimatedCounter value={stats.active_slots} />
                   </div>
@@ -225,7 +250,7 @@ export function LandingPage({ onOpenAuth }) {
                     Open Crew Slots
                   </div>
                 </div>
-                <div style={{ borderLeft: "1px solid var(--border-hairline)", paddingLeft: "16px" }}>
+                <div className="hero-kpi-divider" style={{ borderLeft: "1px solid var(--border-hairline)", paddingLeft: "16px" }}>
                   <div className="mono" style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--gold-kasavu)" }}>
                     ₹750–950
                   </div>
@@ -487,7 +512,7 @@ export function LandingPage({ onOpenAuth }) {
             </div>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <span className="pill pill-leaf">
-                <LocateFixed size={13} /> 200m GPS Gate
+                <ShieldCheck size={13} /> Zero Overbooking
               </span>
               <span className="pill pill-gold">
                 <KeyRound size={13} /> 4-Digit Venue PIN
@@ -500,13 +525,13 @@ export function LandingPage({ onOpenAuth }) {
               {
                 num: "01",
                 title: "Agency Posts Banquet Shift",
-                desc: "Set required headcount, Sadhya or buffet role, venue GPS coordinates, shift hours, pay rate in ₹, and auto-generate a 4-digit Venue PIN.",
+                desc: "Set required headcount, Sadhya or buffet role, venue, shift hours, pay rate in ₹, and auto-generate a 4-digit Venue PIN.",
                 icon: Calendar,
               },
               {
                 num: "02",
                 title: "Crew Claims & Checks In",
-                desc: "Workers claim open shifts with SQLite concurrency locks preventing overbooking, then verify arrival within 200m GPS radius or 4-digit Venue PIN.",
+                desc: "Workers claim open shifts with SQLite concurrency locks preventing overbooking, then verify arrival at the venue with the 4-digit PIN.",
                 icon: ShieldCheck,
               },
               {
@@ -522,7 +547,7 @@ export function LandingPage({ onOpenAuth }) {
                   key={step.num}
                   whileHover={{ y: -4, borderColor: "#C69320" }}
                   transition={{ duration: 0.2 }}
-                  className="card"
+                  className="card scroll-card"
                   style={{
                     padding: "24px",
                     display: "flex",
@@ -571,7 +596,7 @@ export function LandingPage({ onOpenAuth }) {
           <div className="grid-2">
             <motion.div
               whileHover={{ y: -3 }}
-              className="card-leaf"
+              className="card-leaf scroll-card"
               style={{
                 padding: "30px",
                 border: "1px solid rgba(198, 147, 32, 0.35)",
@@ -596,7 +621,7 @@ export function LandingPage({ onOpenAuth }) {
               >
                 {[
                   "Live headcount meters & 4-digit Venue PIN per event",
-                  "GPS-verified attendance roster with worker UPI IDs",
+                  "PIN-verified attendance roster with worker UPI IDs",
                   "1-click UPI reference settlement & CSV wage export",
                 ].map((item) => (
                   <li key={item} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -616,7 +641,7 @@ export function LandingPage({ onOpenAuth }) {
 
             <motion.div
               whileHover={{ y: -3, borderColor: "#C69320" }}
-              className="card"
+              className="card scroll-card"
               style={{ padding: "30px" }}
             >
               <span className="pill pill-leaf" style={{ marginBottom: "12px" }}>
@@ -639,7 +664,7 @@ export function LandingPage({ onOpenAuth }) {
                 {[
                   "Browse Kochi, Thrissur & Ernakulam shifts with upfront ₹ pay",
                   "1-tap shift claim + Google Maps venue directions",
-                  "Check in at the venue gate via GPS or 4-digit PIN",
+                  "Check in at the venue gate with a 4-digit PIN",
                 ].map((item) => (
                   <li key={item} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                     <CheckCircle2 size={16} color="var(--green-leaf)" />

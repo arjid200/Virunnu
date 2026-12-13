@@ -330,6 +330,12 @@ select {
   }
 }
 
+@media (max-width: 768px) {
+  .nav-links-desktop {
+    display: none !important;
+  }
+}
+
 @media (max-width: 560px) {
   .grid-4 {
     grid-template-columns: 1fr;
@@ -337,4 +343,35 @@ select {
   .container {
     padding: 0 16px;
   }
+  .hero-kpi-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+  .hero-kpi-divider {
+    border-left: none !important;
+    border-top: 1px solid var(--border-hairline);
+    padding-left: 0 !important;
+    padding-top: 12px;
+  }
+  .crew-wallet-banner {
+    grid-template-columns: 1fr !important;
+    padding: 20px !important;
+  }
+  .pin-checkin-box {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(1.2deg);
+  }
+}
+
+.nilavilakku-float {
+  animation: floatSlow 9s ease-in-out infinite;
 }
