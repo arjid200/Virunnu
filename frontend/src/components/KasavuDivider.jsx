@@ -47,7 +47,7 @@ export function KasavuDivider({ label = "കേരളം · KERALA BANQUET OPS" 
       <svg
         viewBox="0 0 420 20"
         fill="none"
-        style={{ flex: 1, height: "16px", minWidth: "60px" }}
+        style={{ flex: 1, height: "16px", minWidth: "20px" }}
         preserveAspectRatio="none"
       >
         <path
@@ -75,11 +75,11 @@ export function KasavuDivider({ label = "കേരളം · KERALA BANQUET OPS" 
       <span
         className="mono"
         style={{
-          fontSize: "0.72rem",
-          letterSpacing: "0.08em",
+          fontSize: "0.7rem",
+          letterSpacing: "0.06em",
           color: "var(--gold-kasavu)",
           fontWeight: 600,
-          whiteSpace: "nowrap",
+          textAlign: "center",
         }}
       >
         {label}
@@ -88,7 +88,7 @@ export function KasavuDivider({ label = "കേരളം · KERALA BANQUET OPS" 
       <svg
         viewBox="0 0 420 20"
         fill="none"
-        style={{ flex: 1, height: "16px", minWidth: "60px" }}
+        style={{ flex: 1, height: "16px", minWidth: "20px" }}
         preserveAspectRatio="none"
       >
         <path
