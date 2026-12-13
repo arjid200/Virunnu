@@ -1,0 +1,733 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { animate, stagger } from "animejs";
+import {
+  Check,
+  Copy,
+  Download,
+  LocateFixed,
+  MapPin,
+  Plus,
+  Users,
+  X,
+} from "lucide-react";
+import { AnimatedCounter } from "../components/AnimatedCounter";
+import { useAnimeScope } from "../hooks/useAnimeScope";
+
+const EDITORIAL_EASE = [0.22, 1, 0.36, 1];
+
+export function AdminDashboard({ user }) {
+  const [events, setEvents] = useState([]);
+  const [selectedEventId, setSelectedEventId] = useState(null);
+  const [roster, setRoster] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Payout inline state: { [payoutId]: txRef }
+  const [txRefs, setTxRefs] = useState({});
+  const [payingId, setPayingId] = useState(null);
+  const [statusBanner, setStatusBanner] = useState("");
+
+  // Create Event Form
+  const [form, setForm] = useState({
+    title: "",
+    role_type: "Sadhya Leaf Server",
+    venue_name: "",
+    city: "Kochi",
+    lat: "9.9894",
+    lng: "76.2683",
+    event_date: new Date().toISOString().slice(0, 10),
+    shift_start: "09:00",
+    shift_end: "16:30",
+    slots_needed: "10",
+    pay_amount: "900",
+  });
+  const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  const fetchEvents = useCallback(async () => {
+    try {
+      const res = await fetch("/api/events");
+      const data = await res.json();
+      const list = data.events || [];
+      setEvents(list);
+      if (list.length > 0) {
+        setSelectedEventId((prev) => prev || list[0].id);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const fetchRoster = useCallback(async (eventId) => {
+    if (!eventId) return;
+    const res = await fetch(`/api/events/${eventId}/roster`);
+    const data = await res.json();
+    if (res.ok) {
+      setRoster(data.roster || []);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchEvents();
+  }, [fetchEvents]);
+
+  useEffect(() => {
+    if (selectedEventId) {
+      fetchRoster(selectedEventId);
+    }
+  }, [selectedEventId, fetchRoster]);
+
+  const cascadeRef = useAnimeScope(() => {
+    if (events.length > 0) {
+      animate(".admin-event-card", {
+        opacity: [0, 1],
+        y: [14, 0],
+        duration: 420,
+        delay: stagger(55),
+        ease: "outExpo",
+      });
+    }
+  }, [events.length]);
+
+  const totalConfirmedCrew = useMemo(
+    () => events.reduce((acc, ev) => acc + (ev.booked_count || 0), 0),
+    [events]
+  );
+
+  const pendingPayoutTotal = useMemo(
+    () =>
+      roster
+        .filter((r) => r.payout_status === "pending")
+        .reduce((acc, r) => acc + (r.payout_amount || 0), 0),
+    [roster]
+  );
+
+  const selectedEvent = useMemo(
+    () => events.find((e) => e.id === selectedEventId) || null,
+    [events, selectedEventId]
+  );
+
+  const handleCopyCode = () => {
+    const code = user.agency_code || "KERALA26";
+    navigator.clipboard?.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
+  };
+
+  const handleUseLocation = () => {
+    if (!navigator.geolocation) {
+      setFormError("Geolocation is not supported by your browser.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          lat: pos.coords.latitude.toFixed(4),
+          lng: pos.coords.longitude.toFixed(4),
+        }));
+      },
+      () => {
+        setFormError("Unable to access GPS location. Default Kochi coordinates kept.");
+      }
+    );
+  };
+
+  const handleCreateEvent = async (e) => {
+    e.preventDefault();
+    setFormError("");
+    setCreating(true);
+    try {
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          admin_id: user.id,
+          slots_needed: Number(form.slots_needed),
+          pay_amount: Number(form.pay_amount),
+          lat: Number(form.lat),
+          lng: Number(form.lng),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(data.error || "Could not create event.");
+        return;
+      }
+      await fetchEvents();
+      setSelectedEventId(data.event.id);
+      setDrawerOpen(false);
+      setStatusBanner(`Created "${data.event.title}" · Venue PIN: ${data.event.venue_pin}`);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleMarkPaid = async (payoutId) => {
+    const ref = (txRefs[payoutId] || "").trim() || `UPI${Date.now().toString().slice(-8)}`;
+    setPayingId(payoutId);
+    try {
+      const res = await fetch(`/api/payouts/${payoutId}/pay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transaction_ref: ref }),
+      });
+      if (res.ok) {
+        await fetchRoster(selectedEventId);
+        setStatusBanner(`Payout settled with UPI Ref ${ref}`);
+      }
+    } finally {
+      setPayingId(null);
+    }
+  };
+
+  return (
+    <div ref={cascadeRef} className="container" style={{ padding: "28px 24px 64px" }}>
+      {/* Header */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "16px",
+          marginBottom: "24px",
+        }}
+      >
+        <div>
+          <span className="pill pill-leaf" style={{ marginBottom: "6px" }}>
+            Catering Agency Console
+          </span>
+          <h1 style={{ fontSize: "1.75rem" }}>{user.name}</h1>
+        </div>
+        <motion.button
+          whileTap={{ scale: 0.98 }}
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setDrawerOpen(true)}
+        >
+          <Plus size={16} /> Post New Catering Event
+        </motion.button>
+      </div>
+
+      {statusBanner && (
+        <div
+          className="pill pill-gold"
+          style={{
+            width: "100%",
+            justifyContent: "space-between",
+            padding: "10px 14px",
+            borderRadius: "var(--radius-md)",
+            marginBottom: "18px",
+          }}
+        >
+          <span>{statusBanner}</span>
+          <button
+            type="button"
+            onClick={() => setStatusBanner("")}
+            style={{ background: "none", border: "none", cursor: "pointer" }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Top KPI Strip */}
+      <div className="grid-4" style={{ marginBottom: "28px" }}>
+        <div className="card" style={{ padding: "18px" }}>
+          <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)", fontWeight: 600 }}>
+            Active Events
+          </div>
+          <div style={{ fontSize: "1.65rem", fontWeight: 700, marginTop: "6px", color: "var(--green-leaf)" }}>
+            <AnimatedCounter value={events.length} />
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: "18px" }}>
+          <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)", fontWeight: 600 }}>
+            Total Confirmed Crew
+          </div>
+          <div style={{ fontSize: "1.65rem", fontWeight: 700, marginTop: "6px", color: "var(--green-leaf)" }}>
+            <AnimatedCounter value={totalConfirmedCrew} />
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: "18px" }}>
+          <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)", fontWeight: 600 }}>
+            Pending Payouts (Selected)
+          </div>
+          <div style={{ fontSize: "1.65rem", fontWeight: 700, marginTop: "6px", color: "var(--gold-kasavu)" }}>
+            <AnimatedCounter value={pendingPayoutTotal} prefix="₹" />
+          </div>
+        </div>
+
+        <div className="card-tinted" style={{ padding: "18px" }}>
+          <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)", fontWeight: 600 }}>
+            Agency Invite Code
+          </div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginTop: "6px",
+            }}
+          >
+            <span className="mono" style={{ fontSize: "1.35rem", fontWeight: 700, color: "var(--green-leaf)" }}>
+              {user.agency_code || "KERALA26"}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleCopyCode}
+            >
+              {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+              <span>{copiedCode ? "Copied" : "Copy"}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Events & Live Roster Split View */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(300px, 1fr) minmax(0, 1.45fr)",
+          gap: "24px",
+          alignItems: "start",
+        }}
+        className="admin-split-grid"
+      >
+        {/* Left: Events List */}
+        <div style={{ display: "grid", gap: "12px" }}>
+          <h2 style={{ fontSize: "1.1rem", marginBottom: "4px" }}>
+            Banquet Events ({events.length})
+          </h2>
+
+          {loading ? (
+            <div className="card" style={{ padding: "20px", color: "var(--ink-muted)" }}>
+              Loading events...
+            </div>
+          ) : (
+            events.map((ev) => {
+              const selected = ev.id === selectedEventId;
+              const pct = Math.min(100, Math.round((ev.booked_count / ev.slots_needed) * 100));
+              return (
+                <motion.div
+                  key={ev.id}
+                  whileHover={{ borderColor: "#C69320" }}
+                  onClick={() => setSelectedEventId(ev.id)}
+                  className="card admin-event-card"
+                  style={{
+                    padding: "16px",
+                    cursor: "pointer",
+                    borderColor: selected ? "var(--gold-kasavu)" : "var(--border-hairline)",
+                    background: selected ? "#FFFDF7" : "var(--surface-card)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: "8px",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: "0.98rem" }}>{ev.title}</div>
+                      <div style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+                        {ev.role_type} · ₹{ev.pay_amount}/shift
+                      </div>
+                    </div>
+                    <span className="pill pill-gold mono" title="4-Digit Venue Check-In PIN">
+                      PIN: {ev.venue_pin}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--ink-muted)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "5px",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    <MapPin size={13} color="var(--green-leaf)" />
+                    <span>
+                      {ev.venue_name}, {ev.city} · <span className="mono">{ev.event_date}</span>
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      fontSize: "0.78rem",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    <span className="mono" style={{ fontWeight: 600 }}>
+                      {ev.booked_count} / {ev.slots_needed} Filled
+                    </span>
+                    <a
+                      href={`/api/events/${ev.id}/export-csv`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="btn btn-secondary btn-sm"
+                      style={{ padding: "4px 9px", fontSize: "0.74rem" }}
+                    >
+                      <Download size={12} /> Export Wage CSV
+                    </a>
+                  </div>
+
+                  <div className="slot-bar-track">
+                    <div className="slot-bar-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                </motion.div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Right: Crew Roster & Payout Table */}
+        <div className="card" style={{ overflow: "hidden" }}>
+          <div
+            style={{
+              padding: "18px 20px",
+              borderBottom: "1px solid var(--border-hairline)",
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+            }}
+          >
+            <div>
+              <div className="mono" style={{ fontSize: "0.72rem", color: "var(--gold-kasavu)", fontWeight: 700 }}>
+                CREW ROSTER &amp; SETTLEMENT
+              </div>
+              <h2 style={{ fontSize: "1.15rem" }}>
+                {selectedEvent ? selectedEvent.title : "Select an Event"}
+              </h2>
+            </div>
+
+            {selectedEvent && (
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span className="pill pill-leaf mono">
+                  <Users size={13} /> {roster.length}/{selectedEvent.slots_needed}
+                </span>
+                <span className="pill pill-gold mono">PIN {selectedEvent.venue_pin}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="editorial-table-wrap">
+            <table className="editorial-table">
+              <thead>
+                <tr>
+                  <th>Crew Member</th>
+                  <th>UPI ID</th>
+                  <th>Attendance</th>
+                  <th>Payout Settlement</th>
+                </tr>
+              </thead>
+              <tbody>
+                {roster.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} style={{ textAlign: "center", padding: "32px", color: "var(--ink-muted)" }}>
+                      No crew have claimed slots for this event yet.
+                    </td>
+                  </tr>
+                ) : (
+                  roster.map((row) => (
+                    <tr key={row.booking_id}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{row.crew_name}</div>
+                        <div className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
+                          {row.crew_phone}
+                        </div>
+                      </td>
+                      <td className="mono" style={{ fontSize: "0.82rem" }}>
+                        {row.upi_id || "-"}
+                      </td>
+                      <td>
+                        {row.verified_by ? (
+                          <span className="pill pill-leaf">
+                            Verified via {row.verified_by.toUpperCase()}
+                          </span>
+                        ) : (
+                          <span className="pill pill-muted">Awaiting Check-In</span>
+                        )}
+                      </td>
+                      <td>
+                        {!row.payout_id ? (
+                          <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+                            Check-in required
+                          </span>
+                        ) : row.payout_status === "paid" ? (
+                          <div>
+                            <span className="pill pill-leaf">Paid ₹{row.payout_amount}</span>
+                            <div className="mono" style={{ fontSize: "0.74rem", color: "var(--ink-muted)", marginTop: "3px" }}>
+                              {row.transaction_ref}
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                            <input
+                              type="text"
+                              className="input mono"
+                              placeholder="UPI Ref ID"
+                              value={txRefs[row.payout_id] || ""}
+                              onChange={(e) =>
+                                setTxRefs((prev) => ({
+                                  ...prev,
+                                  [row.payout_id]: e.target.value,
+                                }))
+                              }
+                              style={{ padding: "6px 8px", fontSize: "0.78rem", width: "125px" }}
+                            />
+                            <motion.button
+                              whileTap={{ scale: 0.98 }}
+                              type="button"
+                              disabled={payingId === row.payout_id}
+                              onClick={() => handleMarkPaid(row.payout_id)}
+                              className="btn btn-primary btn-sm"
+                            >
+                              {payingId === row.payout_id ? "..." : `Mark Paid ₹${row.payout_amount}`}
+                            </motion.button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* Create Event Drawer */}
+      <AnimatePresence>
+        {drawerOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setDrawerOpen(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 60,
+              background: "rgba(18,21,19,0.45)",
+              display: "flex",
+              justifyContent: "flex-end",
+            }}
+          >
+            <motion.div
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ duration: 0.28, ease: EDITORIAL_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "100%",
+                maxWidth: "480px",
+                height: "100%",
+                background: "var(--surface-card)",
+                borderLeft: "1px solid var(--border-hairline)",
+                padding: "24px",
+                overflowY: "auto",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
+                <div>
+                  <span className="pill pill-gold" style={{ marginBottom: "4px" }}>
+                    New Banquet Shift
+                  </span>
+                  <h2 style={{ fontSize: "1.3rem" }}>Post Catering Event</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  style={{ background: "none", border: "none", cursor: "pointer" }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateEvent} style={{ display: "grid", gap: "12px" }}>
+                <div>
+                  <label className="field-label">Event Title</label>
+                  <input
+                    className="input"
+                    required
+                    placeholder="e.g., Malabar Wedding Sadhya"
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <label className="field-label">Crew Role Type</label>
+                  <input
+                    className="input"
+                    required
+                    value={form.role_type}
+                    onChange={(e) => setForm({ ...form, role_type: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid-2" style={{ gap: "10px" }}>
+                  <div>
+                    <label className="field-label">Venue Name</label>
+                    <input
+                      className="input"
+                      required
+                      placeholder="Bolgatty Convention"
+                      value={form.venue_name}
+                      onChange={(e) => setForm({ ...form, venue_name: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">City</label>
+                    <input
+                      className="input"
+                      required
+                      value={form.city}
+                      onChange={(e) => setForm({ ...form, city: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid-3" style={{ gap: "10px" }}>
+                  <div>
+                    <label className="field-label">Event Date</label>
+                    <input
+                      className="input mono"
+                      type="date"
+                      required
+                      value={form.event_date}
+                      onChange={(e) => setForm({ ...form, event_date: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Shift Start</label>
+                    <input
+                      className="input mono"
+                      type="time"
+                      required
+                      value={form.shift_start}
+                      onChange={(e) => setForm({ ...form, shift_start: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Shift End</label>
+                    <input
+                      className="input mono"
+                      type="time"
+                      required
+                      value={form.shift_end}
+                      onChange={(e) => setForm({ ...form, shift_end: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid-2" style={{ gap: "10px" }}>
+                  <div>
+                    <label className="field-label">Slots Needed</label>
+                    <input
+                      className="input mono"
+                      type="number"
+                      min="1"
+                      required
+                      value={form.slots_needed}
+                      onChange={(e) => setForm({ ...form, slots_needed: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Pay per Crew (₹)</label>
+                    <input
+                      className="input mono"
+                      type="number"
+                      min="100"
+                      required
+                      value={form.pay_amount}
+                      onChange={(e) => setForm({ ...form, pay_amount: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: "12px",
+                    background: "var(--bg-kasavu)",
+                    borderRadius: "var(--radius-md)",
+                    border: "1px solid var(--border-hairline)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                    <span className="field-label" style={{ margin: 0 }}>
+                      Venue GPS Coordinates (200m Geofence)
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleUseLocation}
+                    >
+                      <LocateFixed size={13} /> Use My Current Location
+                    </button>
+                  </div>
+                  <div className="grid-2" style={{ gap: "8px" }}>
+                    <input
+                      className="input mono"
+                      value={form.lat}
+                      onChange={(e) => setForm({ ...form, lat: e.target.value })}
+                      placeholder="Latitude"
+                    />
+                    <input
+                      className="input mono"
+                      value={form.lng}
+                      onChange={(e) => setForm({ ...form, lng: e.target.value })}
+                      placeholder="Longitude"
+                    />
+                  </div>
+                </div>
+
+                {formError && (
+                  <div className="pill pill-terracotta" style={{ borderRadius: "var(--radius-sm)" }}>
+                    {formError}
+                  </div>
+                )}
+
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  type="submit"
+                  disabled={creating}
+                  className="btn btn-primary"
+                  style={{ marginTop: "6px" }}
+                >
+                  {creating ? "Publishing..." : "Publish Event & Generate Venue PIN"}
+                </motion.button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <style>{`
+        @media (max-width: 900px) {
+          .admin-split-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
