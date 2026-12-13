@@ -44,6 +44,24 @@ def serialize_user(row):
     }
 
 
+@app.route("/", methods=["GET"])
+def index():
+    return jsonify(
+        {
+            "service": "Virunnu (വിരുന്ന്) Catering Workforce API",
+            "status": "running",
+            "frontend_url": "http://localhost:5173",
+            "endpoints": [
+                "/api/health",
+                "/api/public-stats",
+                "/api/events",
+                "/api/login",
+                "/api/register",
+            ],
+        }
+    )
+
+
 @app.route("/api/health", methods=["GET"])
 def health():
     return jsonify({"status": "ok", "service": "virunnu-api"})
