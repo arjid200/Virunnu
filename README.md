@@ -20,9 +20,10 @@
 | Capability | How It Works |
 | :--- | :--- |
 | **Signed Auth & RBAC** | `itsdangerous` HMAC-signed bearer tokens (`7-day` TTL), strict `@require_auth("admin" \| "crew")` decorators, IDOR ownership checks, and `venue_pin` redaction from crew/public endpoints. |
-| **Concurrency-Safe Shift Claiming** | `POST /api/bookings` executes inside SQLite `BEGIN IMMEDIATE` so simultaneous crew requests can never exceed `slots_needed`. |
+| **Concurrency-Safe Shift Claiming & Cancel** | `POST /api/bookings` executes inside SQLite `BEGIN IMMEDIATE` so simultaneous crew requests can never exceed `slots_needed`; workers can cancel unverified shifts (`DELETE /api/bookings/<id>`) to free slots. |
 | **4-Digit Venue PIN Gate** | Crew verify arrival at the banquet hall using the event's auto-generated **4-digit Venue PIN** with a 4-box keypad and radar pulse feedback. |
-| **Auto-Linked UPI Wage Ledger** | Verified check-in automatically creates a `pending` payout tied to the worker's UPI ID; agencies settle with a UPI Ref ID and export **CSV wage sheets**. |
+| **Dress Code & Work Notes** | Admins attach **Dress Code** (e.g., *Kasavu Mundu & White Shirt*) and reporting notes to every event, surfaced directly on Crew shift cards. |
+| **Auto-Linked UPI Wage Ledger & Batch Pay** | Verified check-in creates a `pending` payout tied to the worker's UPI ID; admins settle individually, via **1-Click Demo Pay**, or **Pay All Pending** (`POST /api/events/<id>/pay-all`) and export **CSV wage sheets**. |
 | **Mobile-First Kasavu & Banana Leaf UI** | Editorial `#FAF7F0` Kasavu cotton canvas, `#143D29` Banana Leaf green dispatch console, `#C69320` gold hairline borders, mobile hamburger drawer, animated `<KasavuDivider />`, **Anime.js v4**, and **Motion**. |
 
 ---
@@ -110,7 +111,9 @@ Pre-seeded automatically on first run (also available via **1-Click Demo Fill** 
 | `GET` / `POST` | `/api/events` | Bearer | List shifts (`venue_pin` admin-only) / Publish event + auto PIN |
 | `GET` | `/api/events/<id>/roster` | Admin | Crew roster, attendance & payout status |
 | `POST` | `/api/bookings` | Crew | Atomic shift claim (`BEGIN IMMEDIATE`) |
+| `DELETE` | `/api/bookings/<id>` | Crew | Cancel unverified shift & free slot |
 | `GET` | `/api/crew/<id>/dashboard` | Crew | Crew wallet summary & shift history (IDOR-protected) |
 | `POST` | `/api/checkin` | Crew | Verify arrival via 4-digit Venue PIN |
 | `POST` | `/api/payouts/<id>/pay` | Admin | Settle payout with UPI transaction reference |
+| `POST` | `/api/events/<id>/pay-all` | Admin | Batch-settle all pending payouts for an event |
 | `GET` | `/api/events/<id>/export-csv` | Admin | Download event attendance & wage sheet CSV |
