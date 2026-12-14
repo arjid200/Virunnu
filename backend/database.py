@@ -43,6 +43,8 @@ def init_db():
                 shift_end TEXT NOT NULL,
                 slots_needed INTEGER NOT NULL CHECK(slots_needed > 0),
                 pay_amount INTEGER NOT NULL CHECK(pay_amount > 0),
+                dress_code TEXT NOT NULL DEFAULT 'Black Formal & White Shirt',
+                work_notes TEXT NOT NULL DEFAULT 'Report 20 mins early · Meals provided',
                 venue_pin TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'completed')),
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -80,9 +82,42 @@ def init_db():
             """
         )
         conn.commit()
+        ensure_event_columns(conn)
         seed_demo_data(conn)
     finally:
         conn.close()
+
+
+def ensure_event_columns(conn):
+    cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(events)").fetchall()
+    }
+    if "dress_code" not in cols:
+        conn.execute(
+            "ALTER TABLE events ADD COLUMN dress_code TEXT NOT NULL DEFAULT 'Black Formal & White Shirt'"
+        )
+    if "work_notes" not in cols:
+        conn.execute(
+            "ALTER TABLE events ADD COLUMN work_notes TEXT NOT NULL DEFAULT 'Report 20 mins early · Meals provided'"
+        )
+    # Backfill realistic Kerala dress codes/notes on existing seeded events if still default
+    defaults = [
+        ("Grand Onam & Wedding Sadhya", "Kasavu Mundu & White Shirt", "Traditional Sadhya service on banana leaf · Breakfast & lunch provided"),
+        ("Royal Nikah Evening Banquet", "Black Trousers & Crisp White Shirt", "Welcome drink & buffet refill · Dinner provided after service"),
+        ("Corporate Tech Summit Gala Dinner", "All-Black Hospitality Formal", "Live counter coordination · Report 30 mins early for briefing"),
+        ("Traditional Temple Festival Annadanam", "White Mundu & Clean Tee", "High-volume Sadhya & Annadanam prep · Meals included"),
+    ]
+    for title, dress, notes in defaults:
+        conn.execute(
+            """
+            UPDATE events
+            SET dress_code = ?, work_notes = ?
+            WHERE title = ? AND dress_code = 'Black Formal & White Shirt'
+            """,
+            (dress, notes, title),
+        )
+    conn.commit()
 
 
 def seed_demo_data(conn):
@@ -135,6 +170,8 @@ def seed_demo_data(conn):
             "16:00",
             12,
             900,
+            "Kasavu Mundu & White Shirt",
+            "Traditional Sadhya service on banana leaf · Breakfast & lunch provided",
             "4829",
             "open",
         ),
@@ -151,6 +188,8 @@ def seed_demo_data(conn):
             "23:30",
             10,
             850,
+            "Black Trousers & Crisp White Shirt",
+            "Welcome drink & buffet refill · Dinner provided after service",
             "7314",
             "open",
         ),
@@ -167,6 +206,8 @@ def seed_demo_data(conn):
             "23:00",
             8,
             950,
+            "All-Black Hospitality Formal",
+            "Live counter coordination · Report 30 mins early for briefing",
             "6190",
             "open",
         ),
@@ -183,6 +224,8 @@ def seed_demo_data(conn):
             "14:30",
             15,
             750,
+            "White Mundu & Clean Tee",
+            "High-volume Sadhya & Annadanam prep · Meals included",
             "2548",
             "open",
         ),
@@ -195,9 +238,9 @@ def seed_demo_data(conn):
             INSERT INTO events (
                 admin_id, title, role_type, venue_name, city, lat, lng,
                 event_date, shift_start, shift_end, slots_needed, pay_amount,
-                venue_pin, status
+                dress_code, work_notes, venue_pin, status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             ev,
         )

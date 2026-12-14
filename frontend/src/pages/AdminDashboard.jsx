@@ -26,6 +26,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
   // Payout inline state: { [payoutId]: txRef }
   const [txRefs, setTxRefs] = useState({});
   const [payingId, setPayingId] = useState(null);
+  const [payingAll, setPayingAll] = useState(false);
   const [statusBanner, setStatusBanner] = useState("");
 
   // Create Event Form
@@ -41,6 +42,8 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
     shift_end: "16:30",
     slots_needed: "10",
     pay_amount: "900",
+    dress_code: "Kasavu Mundu & White Shirt",
+    work_notes: "Report 20 mins early · Meals provided",
   });
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState("");
@@ -164,8 +167,10 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
     }
   };
 
-  const handleMarkPaid = async (payoutId) => {
-    const ref = (txRefs[payoutId] || "").trim() || `UPI${Date.now().toString().slice(-8)}`;
+  const handleMarkPaid = async (payoutId, isDemo = false) => {
+    const ref = isDemo
+      ? `UPIDEMO${Math.floor(100000 + Math.random() * 900000)}`
+      : (txRefs[payoutId] || "").trim() || `UPI${Date.now().toString().slice(-8)}`;
     setPayingId(payoutId);
     try {
       const res = await fetch(`/api/payouts/${payoutId}/pay`, {
@@ -183,6 +188,31 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
       }
     } finally {
       setPayingId(null);
+    }
+  };
+
+  const handlePayAllPending = async () => {
+    if (!selectedEventId || pendingPayoutTotal <= 0) return;
+    setPayingAll(true);
+    try {
+      const res = await fetch(`/api/events/${selectedEventId}/pay-all`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({}),
+      });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      const data = await res.json();
+      if (res.ok) {
+        await fetchRoster(selectedEventId);
+        setStatusBanner(
+          `Settled ${data.paid_count} pending payout(s) totaling ₹${data.total_settled} (Batch Ref: ${data.transaction_ref})`
+        );
+      }
+    } finally {
+      setPayingAll(false);
     }
   };
 
@@ -436,14 +466,30 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
               <h2 style={{ fontSize: "1.15rem" }}>
                 {selectedEvent ? selectedEvent.title : "Select an Event"}
               </h2>
+              {selectedEvent && (
+                <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)", marginTop: "3px" }}>
+                  Dress Code: <strong>{selectedEvent.dress_code}</strong> · {selectedEvent.work_notes}
+                </div>
+              )}
             </div>
 
             {selectedEvent && (
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                 <span className="pill pill-leaf mono">
-                  <Users size={13} /> {roster.length}/{selectedEvent.slots_needed}
+                  <Users size={13} /> {roster.length}/{selectedEvent.slots_needed} Claimed
                 </span>
                 <span className="pill pill-gold mono">PIN {selectedEvent.venue_pin}</span>
+                {pendingPayoutTotal > 0 && (
+                  <motion.button
+                    whileTap={{ scale: 0.98 }}
+                    type="button"
+                    disabled={payingAll}
+                    onClick={handlePayAllPending}
+                    className="btn btn-gold btn-sm"
+                  >
+                    {payingAll ? "Settling..." : `Pay All Pending (₹${pendingPayoutTotal})`}
+                  </motion.button>
+                )}
               </div>
             )}
           </div>
@@ -473,6 +519,9 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                         <div className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
                           {row.crew_phone}
                         </div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--ink-muted)" }}>
+                          Claimed: <span className="mono">{row.booked_at}</span>
+                        </div>
                       </td>
                       <td className="mono" style={{ fontSize: "0.82rem" }}>
                         {row.upi_id || "-"}
@@ -499,7 +548,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                             </div>
                           </div>
                         ) : (
-                          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
                             <input
                               type="text"
                               className="input mono"
@@ -511,16 +560,26 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                                   [row.payout_id]: e.target.value,
                                 }))
                               }
-                              style={{ padding: "6px 8px", fontSize: "0.78rem", width: "125px" }}
+                              style={{ padding: "6px 8px", fontSize: "0.78rem", width: "115px" }}
                             />
                             <motion.button
                               whileTap={{ scale: 0.98 }}
                               type="button"
                               disabled={payingId === row.payout_id}
-                              onClick={() => handleMarkPaid(row.payout_id)}
+                              onClick={() => handleMarkPaid(row.payout_id, false)}
                               className="btn btn-primary btn-sm"
                             >
-                              {payingId === row.payout_id ? "..." : `Mark Paid ₹${row.payout_amount}`}
+                              {payingId === row.payout_id ? "..." : `Mark Paid`}
+                            </motion.button>
+                            <motion.button
+                              whileTap={{ scale: 0.98 }}
+                              type="button"
+                              disabled={payingId === row.payout_id}
+                              onClick={() => handleMarkPaid(row.payout_id, true)}
+                              className="btn btn-gold btn-sm"
+                              title="Simulate instant UPI payout for demo"
+                            >
+                              Demo Pay ₹{row.payout_amount}
                             </motion.button>
                           </div>
                         )}
@@ -683,6 +742,28 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                       onChange={(e) => setForm({ ...form, pay_amount: e.target.value })}
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="field-label">Dress Code</label>
+                  <input
+                    className="input"
+                    required
+                    placeholder="e.g., Kasavu Mundu & White Shirt"
+                    value={form.dress_code}
+                    onChange={(e) => setForm({ ...form, dress_code: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <label className="field-label">Work Info &amp; Reporting Notes</label>
+                  <input
+                    className="input"
+                    required
+                    placeholder="e.g., Report 30 mins early · Meals provided"
+                    value={form.work_notes}
+                    onChange={(e) => setForm({ ...form, work_notes: e.target.value })}
+                  />
                 </div>
 
                 {formError && (

@@ -6,10 +6,13 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  Info,
   KeyRound,
   MapPin,
   Search,
+  Shirt,
   Wallet,
+  XCircle,
 } from "lucide-react";
 import { AnimatedCounter } from "../components/AnimatedCounter";
 import { useAnimeScope } from "../hooks/useAnimeScope";
@@ -35,6 +38,7 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
   const [cityFilter, setCityFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [claimingId, setClaimingId] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
   // Venue Check-In State
@@ -118,6 +122,30 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
       setActiveTab("my-shifts");
     } finally {
       setClaimingId(null);
+    }
+  };
+
+  const handleCancelShift = async (bookingId) => {
+    setCancellingId(bookingId);
+    setFeedback({ type: "", text: "" });
+    try {
+      const res = await fetch(`/api/bookings/${bookingId}`, {
+        method: "DELETE",
+        headers: authHeaders,
+      });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: "error", text: data.error || "Could not cancel shift." });
+        return;
+      }
+      await loadData();
+      setFeedback({ type: "success", text: "Shift cancelled and slot freed." });
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -407,6 +435,28 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                         </span>
                       </span>
                     </div>
+
+                    <div
+                      style={{
+                        marginTop: "4px",
+                        padding: "8px 10px",
+                        borderRadius: "var(--radius-sm)",
+                        background: "var(--bg-kasavu)",
+                        border: "1px solid var(--border-hairline)",
+                        display: "grid",
+                        gap: "4px",
+                        fontSize: "0.78rem",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "var(--ink-primary)", fontWeight: 600 }}>
+                        <Shirt size={13} color="var(--gold-kasavu)" />
+                        <span>Dress Code: {ev.dress_code}</span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "var(--ink-muted)" }}>
+                        <Info size={13} color="var(--green-leaf)" />
+                        <span>{ev.work_notes}</span>
+                      </div>
+                    </div>
                   </div>
 
                   <div>
@@ -502,15 +552,35 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                           {s.shift_start}–{s.shift_end}
                         </span>
                       </div>
+                      <div style={{ fontSize: "0.79rem", color: "var(--ink-muted)", marginTop: "5px", display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "var(--ink-primary)", fontWeight: 600 }}>
+                          <Shirt size={13} color="var(--gold-kasavu)" /> {s.dress_code}
+                        </span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                          <Info size={13} color="var(--green-leaf)" /> {s.work_notes}
+                        </span>
+                      </div>
                     </div>
 
-                    <div style={{ textAlign: "right" }}>
+                    <div style={{ textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "6px" }}>
                       <div className="mono" style={{ fontSize: "1.25rem", fontWeight: 700, color: "var(--green-leaf)" }}>
                         ₹{s.pay_amount}
                       </div>
                       <div style={{ fontSize: "0.75rem", color: "var(--ink-muted)" }}>
                         {s.payout_status ? `Payout: ${s.payout_status.toUpperCase()}` : "Verify to unlock payout"}
                       </div>
+                      {!isVerified && (
+                        <button
+                          type="button"
+                          disabled={cancellingId === s.booking_id}
+                          onClick={() => handleCancelShift(s.booking_id)}
+                          className="btn btn-secondary btn-sm"
+                          style={{ color: "var(--spice-terracotta)", borderColor: "rgba(200,75,40,0.35)" }}
+                        >
+                          <XCircle size={13} />
+                          <span>{cancellingId === s.booking_id ? "Cancelling..." : "Cancel Shift"}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 

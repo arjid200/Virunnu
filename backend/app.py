@@ -292,7 +292,8 @@ def list_events():
                 SELECT
                     e.id, e.admin_id, e.title, e.role_type, e.venue_name, e.city,
                     e.lat, e.lng, e.event_date, e.shift_start, e.shift_end,
-                    e.slots_needed, e.pay_amount, e.venue_pin, e.status,
+                    e.slots_needed, e.pay_amount, e.dress_code, e.work_notes,
+                    e.venue_pin, e.status,
                     u.name AS agency_name,
                     COUNT(b.id) AS booked_count
                 FROM events e
@@ -311,7 +312,8 @@ def list_events():
                 SELECT
                     e.id, e.admin_id, e.title, e.role_type, e.venue_name, e.city,
                     e.lat, e.lng, e.event_date, e.shift_start, e.shift_end,
-                    e.slots_needed, e.pay_amount, e.status,
+                    e.slots_needed, e.pay_amount, e.dress_code, e.work_notes,
+                    e.status,
                     u.name AS agency_name,
                     COUNT(b.id) AS booked_count
                 FROM events e
@@ -372,6 +374,9 @@ def create_event():
     if slots_needed <= 0 or pay_amount <= 0:
         return jsonify({"error": "Slots and pay amount must be positive."}), 400
 
+    dress_code = (data.get("dress_code") or "").strip() or "Black Formal & White Shirt"
+    work_notes = (data.get("work_notes") or "").strip() or "Report 20 mins early · Meals provided"
+
     venue_pin = f"{random.randint(1000, 9999)}"
     conn = get_db_connection()
     try:
@@ -380,9 +385,9 @@ def create_event():
             INSERT INTO events (
                 admin_id, title, role_type, venue_name, city, lat, lng,
                 event_date, shift_start, shift_end, slots_needed, pay_amount,
-                venue_pin, status
+                dress_code, work_notes, venue_pin, status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
             """,
             (
                 admin_id,
@@ -397,6 +402,8 @@ def create_event():
                 data["shift_end"].strip(),
                 slots_needed,
                 pay_amount,
+                dress_code,
+                work_notes,
                 venue_pin,
             ),
         )
@@ -510,6 +517,34 @@ def create_booking():
         conn.close()
 
 
+@app.route("/api/bookings/<int:booking_id>", methods=["DELETE"])
+@require_auth("crew")
+def cancel_booking(booking_id):
+    conn = get_db_connection()
+    try:
+        row = conn.execute(
+            """
+            SELECT b.id, b.crew_id, a.id AS attendance_id
+            FROM bookings b
+            LEFT JOIN attendance a ON a.booking_id = b.id
+            WHERE b.id = ?
+            """,
+            (booking_id,),
+        ).fetchone()
+        if not row:
+            return jsonify({"error": "Booking not found."}), 404
+        if row["crew_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: cannot cancel another crew member's shift."}), 403
+        if row["attendance_id"] is not None:
+            return jsonify({"error": "Cannot cancel after venue check-in is verified."}), 409
+
+        conn.execute("DELETE FROM bookings WHERE id = ?", (booking_id,))
+        conn.commit()
+        return jsonify({"message": "Shift booking cancelled and slot freed."}), 200
+    finally:
+        conn.close()
+
+
 @app.route("/api/crew/<int:crew_id>/dashboard", methods=["GET"])
 @require_auth("crew")
 def crew_dashboard(crew_id):
@@ -534,6 +569,8 @@ def crew_dashboard(crew_id):
                 e.shift_start,
                 e.shift_end,
                 e.pay_amount,
+                e.dress_code,
+                e.work_notes,
                 e.status AS event_status,
                 a.check_in_time,
                 a.verified_by,
@@ -695,6 +732,60 @@ def mark_payout_paid(payout_id):
             "SELECT * FROM payouts WHERE id = ?", (payout_id,)
         ).fetchone()
         return jsonify({"payout": dict(updated)})
+    finally:
+        conn.close()
+
+
+@app.route("/api/events/<int:event_id>/pay-all", methods=["POST"])
+@require_auth("admin")
+def pay_all_pending_for_event(event_id):
+    data = request.get_json(silent=True) or {}
+    batch_ref = (data.get("transaction_ref") or "").strip() or f"UPIBATCH{random.randint(100000, 999999)}"
+
+    conn = get_db_connection()
+    try:
+        event = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not event:
+            return jsonify({"error": "Event not found."}), 404
+        if event["admin_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: you do not own this event."}), 403
+
+        pending_rows = conn.execute(
+            """
+            SELECT p.id, p.amount
+            FROM payouts p
+            JOIN bookings b ON b.id = p.booking_id
+            WHERE b.event_id = ? AND p.status = 'pending'
+            """,
+            (event_id,),
+        ).fetchall()
+
+        if not pending_rows:
+            return jsonify({"error": "No pending payouts to settle for this event."}), 400
+
+        paid_at = datetime.now().isoformat(timespec="seconds")
+        total_settled = sum(r["amount"] for r in pending_rows)
+        conn.execute("BEGIN IMMEDIATE")
+        for idx, r in enumerate(pending_rows, start=1):
+            conn.execute(
+                """
+                UPDATE payouts
+                SET status = 'paid', transaction_ref = ?, paid_at = ?
+                WHERE id = ?
+                """,
+                (f"{batch_ref}-{idx}", paid_at, r["id"]),
+            )
+        conn.commit()
+        return jsonify(
+            {
+                "paid_count": len(pending_rows),
+                "total_settled": total_settled,
+                "transaction_ref": batch_ref,
+            }
+        )
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
