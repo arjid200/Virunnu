@@ -495,8 +495,8 @@ def admin_team_members():
 def review_team_member(membership_id):
     data = request.get_json(silent=True) or {}
     action = (data.get("action") or "").strip().lower()
-    if action not in ("approve", "decline"):
-        return jsonify({"error": "Action must be 'approve' or 'decline'."}), 400
+    if action not in ("approve", "decline", "remove"):
+        return jsonify({"error": "Action must be 'approve', 'decline', or 'remove'."}), 400
 
     conn = get_db_connection()
     try:
@@ -504,7 +504,7 @@ def review_team_member(membership_id):
             "SELECT * FROM agency_memberships WHERE id = ?", (membership_id,)
         ).fetchone()
         if not row:
-            return jsonify({"error": "Membership request not found."}), 404
+            return jsonify({"error": "Membership record not found."}), 404
         if row["admin_id"] != g.current_user["id"]:
             return jsonify({"error": "Forbidden: you do not own this agency."}), 403
 
@@ -518,7 +518,8 @@ def review_team_member(membership_id):
 
         conn.execute("DELETE FROM agency_memberships WHERE id = ?", (membership_id,))
         conn.commit()
-        return jsonify({"message": "Membership request declined."}), 200
+        msg = "Crew member removed from agency team." if action == "remove" else "Membership request declined."
+        return jsonify({"message": msg}), 200
     finally:
         conn.close()
 

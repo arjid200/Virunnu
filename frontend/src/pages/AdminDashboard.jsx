@@ -23,6 +23,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
   const [teamMembers, setTeamMembers] = useState([]);
   const [showTeamPanel, setShowTeamPanel] = useState(false);
   const [reviewingMemberId, setReviewingMemberId] = useState(null);
+  const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -287,10 +288,13 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
         return;
       }
       if (res.ok) {
+        setConfirmRemoveMemberId(null);
         await fetchEvents();
         setStatusBanner(
           action === "approve"
             ? `Approved ${name} into your agency team.`
+            : action === "remove"
+            ? `Removed ${name} from your agency team.`
             : `Declined ${name}'s join request.`
         );
       }
@@ -430,8 +434,42 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                                 Decline
                               </button>
                             </div>
+                          ) : confirmRemoveMemberId === m.membership_id ? (
+                            <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                disabled={reviewingMemberId === m.membership_id}
+                                onClick={() => handleReviewMember(m.membership_id, "remove", m.name)}
+                                className="btn btn-sm"
+                                style={{ background: "var(--spice-terracotta)", color: "#FFFFFF" }}
+                              >
+                                Confirm Remove
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveMemberId(null)}
+                                className="btn btn-secondary btn-sm"
+                              >
+                                Cancel
+                              </button>
+                            </div>
                           ) : (
-                            <span className="pill pill-leaf">Approved</span>
+                            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                              <span className="pill pill-leaf">Approved</span>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveMemberId(m.membership_id)}
+                                className="btn btn-secondary btn-sm"
+                                style={{
+                                  padding: "3px 9px",
+                                  fontSize: "0.74rem",
+                                  color: "var(--spice-terracotta)",
+                                  borderColor: "rgba(200,75,40,0.3)",
+                                }}
+                              >
+                                Remove
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
