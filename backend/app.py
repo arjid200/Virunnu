@@ -322,7 +322,9 @@ def list_events():
                 WHERE e.audience = 'public'
                    OR EXISTS (
                        SELECT 1 FROM agency_memberships am
-                       WHERE am.admin_id = e.admin_id AND am.crew_id = ?
+                       WHERE am.admin_id = e.admin_id
+                         AND am.crew_id = ?
+                         AND am.status = 'approved'
                    )
                 GROUP BY e.id
                 ORDER BY e.event_date ASC, e.shift_start ASC
@@ -454,6 +456,8 @@ def admin_team_members():
         rows = conn.execute(
             """
             SELECT
+                am.id AS membership_id,
+                am.status,
                 u.id,
                 u.name,
                 u.phone,
@@ -477,11 +481,44 @@ def admin_team_members():
             FROM agency_memberships am
             JOIN users u ON u.id = am.crew_id
             WHERE am.admin_id = ?
-            ORDER BY am.joined_at DESC
+            ORDER BY CASE WHEN am.status = 'pending' THEN 0 ELSE 1 END, am.joined_at DESC
             """,
             (g.current_user["id"],),
         ).fetchall()
         return jsonify({"members": [dict(r) for r in rows]})
+    finally:
+        conn.close()
+
+
+@app.route("/api/admin/members/<int:membership_id>/review", methods=["POST"])
+@require_auth("admin")
+def review_team_member(membership_id):
+    data = request.get_json(silent=True) or {}
+    action = (data.get("action") or "").strip().lower()
+    if action not in ("approve", "decline"):
+        return jsonify({"error": "Action must be 'approve' or 'decline'."}), 400
+
+    conn = get_db_connection()
+    try:
+        row = conn.execute(
+            "SELECT * FROM agency_memberships WHERE id = ?", (membership_id,)
+        ).fetchone()
+        if not row:
+            return jsonify({"error": "Membership request not found."}), 404
+        if row["admin_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: you do not own this agency."}), 403
+
+        if action == "approve":
+            conn.execute(
+                "UPDATE agency_memberships SET status = 'approved' WHERE id = ?",
+                (membership_id,),
+            )
+            conn.commit()
+            return jsonify({"message": "Crew member approved."}), 200
+
+        conn.execute("DELETE FROM agency_memberships WHERE id = ?", (membership_id,))
+        conn.commit()
+        return jsonify({"message": "Membership request declined."}), 200
     finally:
         conn.close()
 
@@ -504,18 +541,32 @@ def crew_join_agency():
             return jsonify({"error": f"No catering agency found with code '{code}'."}), 404
 
         existing = conn.execute(
-            "SELECT id FROM agency_memberships WHERE crew_id = ? AND admin_id = ?",
+            "SELECT id, status FROM agency_memberships WHERE crew_id = ? AND admin_id = ?",
             (g.current_user["id"], admin["id"]),
         ).fetchone()
         if existing:
-            return jsonify({"error": f"You are already a member of {admin['name']}."}), 409
+            msg = (
+                f"Your request to join {admin['name']} is already pending approval."
+                if existing["status"] == "pending"
+                else f"You are already an approved member of {admin['name']}."
+            )
+            return jsonify({"error": msg}), 409
 
         conn.execute(
-            "INSERT INTO agency_memberships (crew_id, admin_id) VALUES (?, ?)",
+            "INSERT INTO agency_memberships (crew_id, admin_id, status) VALUES (?, ?, 'pending')",
             (g.current_user["id"], admin["id"]),
         )
         conn.commit()
-        return jsonify({"agency": dict(admin), "message": f"Joined {admin['name']}!"}), 201
+        return (
+            jsonify(
+                {
+                    "agency": dict(admin),
+                    "status": "pending",
+                    "message": f"Join request sent to {admin['name']} — awaiting admin approval.",
+                }
+            ),
+            201,
+        )
     finally:
         conn.close()
 
@@ -527,7 +578,7 @@ def crew_agencies():
     try:
         agencies = conn.execute(
             """
-            SELECT u.id AS admin_id, u.name AS agency_name, u.agency_code, am.joined_at
+            SELECT u.id AS admin_id, u.name AS agency_name, u.agency_code, am.status AS membership_status, am.joined_at
             FROM agency_memberships am
             JOIN users u ON u.id = am.admin_id
             WHERE am.crew_id = ?
@@ -538,32 +589,34 @@ def crew_agencies():
 
         result = []
         for ag in agencies:
-            # Privacy-safe: expose ONLY teammate name and role (never phone or UPI ID)
-            teammates = conn.execute(
-                """
-                SELECT
-                    u.name,
-                    COALESCE(
-                        (
-                            SELECT e.role_type
-                            FROM bookings b
-                            JOIN events e ON e.id = b.event_id
-                            WHERE b.crew_id = u.id AND e.admin_id = am.admin_id
-                            ORDER BY b.booked_at DESC
-                            LIMIT 1
-                        ),
-                        'Event Crew'
-                    ) AS role_label
-                FROM agency_memberships am
-                JOIN users u ON u.id = am.crew_id
-                WHERE am.admin_id = ?
-                ORDER BY u.name ASC
-                """,
-                (ag["admin_id"],),
-            ).fetchall()
-
             item = dict(ag)
-            item["teammates"] = [dict(t) for t in teammates]
+            if ag["membership_status"] == "approved":
+                # Privacy-safe: expose ONLY approved teammate name and role (never phone or UPI ID)
+                teammates = conn.execute(
+                    """
+                    SELECT
+                        u.name,
+                        COALESCE(
+                            (
+                                SELECT e.role_type
+                                FROM bookings b
+                                JOIN events e ON e.id = b.event_id
+                                WHERE b.crew_id = u.id AND e.admin_id = am.admin_id
+                                ORDER BY b.booked_at DESC
+                                LIMIT 1
+                            ),
+                            'Event Crew'
+                        ) AS role_label
+                    FROM agency_memberships am
+                    JOIN users u ON u.id = am.crew_id
+                    WHERE am.admin_id = ? AND am.status = 'approved'
+                    ORDER BY u.name ASC
+                    """,
+                    (ag["admin_id"],),
+                ).fetchall()
+                item["teammates"] = [dict(t) for t in teammates]
+            else:
+                item["teammates"] = []
             result.append(item)
 
         return jsonify({"agencies": result})
@@ -639,12 +692,12 @@ def create_booking():
             return jsonify({"error": "Event is no longer open for booking."}), 400
         if event["audience"] == "members":
             member = conn.execute(
-                "SELECT id FROM agency_memberships WHERE admin_id = ? AND crew_id = ?",
+                "SELECT id FROM agency_memberships WHERE admin_id = ? AND crew_id = ? AND status = 'approved'",
                 (event["admin_id"], crew_id),
             ).fetchone()
             if not member:
                 conn.rollback()
-                return jsonify({"error": "This shift is for joined agency members only."}), 403
+                return jsonify({"error": "This shift is for approved agency members only."}), 403
 
         existing = conn.execute(
             "SELECT id FROM bookings WHERE event_id = ? AND crew_id = ?",

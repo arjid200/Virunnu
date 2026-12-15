@@ -22,6 +22,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
   const [roster, setRoster] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [showTeamPanel, setShowTeamPanel] = useState(false);
+  const [reviewingMemberId, setReviewingMemberId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -131,6 +132,11 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
         .filter((r) => r.payout_status === "pending")
         .reduce((acc, r) => acc + (r.payout_amount || 0), 0),
     [roster]
+  );
+
+  const pendingMembersCount = useMemo(
+    () => teamMembers.filter((m) => m.status === "pending").length,
+    [teamMembers]
   );
 
   const selectedEvent = useMemo(
@@ -268,6 +274,31 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
     }
   };
 
+  const handleReviewMember = async (membershipId, action, name) => {
+    setReviewingMemberId(membershipId);
+    try {
+      const res = await fetch(`/api/admin/members/${membershipId}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({ action }),
+      });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      if (res.ok) {
+        await fetchEvents();
+        setStatusBanner(
+          action === "approve"
+            ? `Approved ${name} into your agency team.`
+            : `Declined ${name}'s join request.`
+        );
+      }
+    } finally {
+      setReviewingMemberId(null);
+    }
+  };
+
   return (
     <div ref={cascadeRef} className="container" style={{ padding: "28px 24px 64px" }}>
       {/* Header */}
@@ -295,6 +326,11 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
             onClick={() => setShowTeamPanel((prev) => !prev)}
           >
             <Users size={16} /> Agency Team ({teamMembers.length})
+            {pendingMembersCount > 0 && (
+              <span className="pill pill-terracotta" style={{ padding: "2px 7px", fontSize: "0.7rem" }}>
+                {pendingMembersCount} pending
+              </span>
+            )}
           </motion.button>
           <motion.button
             whileTap={{ scale: 0.98 }}
@@ -353,19 +389,19 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                     <th>UPI ID</th>
                     <th>Primary Role</th>
                     <th>Verified Shifts</th>
-                    <th>Joined</th>
+                    <th>Status / Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {teamMembers.length === 0 ? (
                     <tr>
                       <td colSpan={6} style={{ textAlign: "center", padding: "24px", color: "var(--ink-muted)" }}>
-                        No crew members have joined with code {user.agency_code || "KERALA26"} yet.
+                        No crew members have requested to join with code {user.agency_code || "KERALA26"} yet.
                       </td>
                     </tr>
                   ) : (
                     teamMembers.map((m) => (
-                      <tr key={m.id}>
+                      <tr key={m.membership_id}>
                         <td style={{ fontWeight: 600 }}>{m.name}</td>
                         <td className="mono">{m.phone}</td>
                         <td className="mono">{m.upi_id || "-"}</td>
@@ -373,8 +409,30 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                           <span className="pill pill-leaf">{m.latest_role || "Event Crew"}</span>
                         </td>
                         <td className="mono">{m.shifts_completed}</td>
-                        <td className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
-                          {m.joined_at}
+                        <td>
+                          {m.status === "pending" ? (
+                            <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                disabled={reviewingMemberId === m.membership_id}
+                                onClick={() => handleReviewMember(m.membership_id, "approve", m.name)}
+                                className="btn btn-primary btn-sm"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                disabled={reviewingMemberId === m.membership_id}
+                                onClick={() => handleReviewMember(m.membership_id, "decline", m.name)}
+                                className="btn btn-secondary btn-sm"
+                                style={{ color: "var(--spice-terracotta)" }}
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="pill pill-leaf">Approved</span>
+                          )}
                         </td>
                       </tr>
                     ))

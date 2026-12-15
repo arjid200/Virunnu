@@ -826,46 +826,61 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                   }}
                 >
                   <div>
-                    <span className="pill pill-leaf" style={{ marginBottom: "6px" }}>
-                      Verified Agency Member
+                    <span
+                      className={`pill ${
+                        ag.membership_status === "approved" ? "pill-leaf" : "pill-gold"
+                      }`}
+                      style={{ marginBottom: "6px" }}
+                    >
+                      {ag.membership_status === "approved"
+                        ? "Approved Agency Member"
+                        : "Pending Admin Approval"}
                     </span>
                     <h3 style={{ fontSize: "1.18rem" }}>{ag.agency_name}</h3>
                   </div>
                   <span className="pill pill-gold mono">CODE: {ag.agency_code}</span>
                 </div>
 
-                <div
-                  style={{
-                    fontSize: "0.82rem",
-                    fontWeight: 600,
-                    color: "var(--ink-muted)",
-                    marginBottom: "10px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                  }}
-                >
-                  <Users size={14} color="var(--green-leaf)" />
-                  <span>Teammates ({ag.teammates.length}) · Names &amp; Roles Only</span>
-                </div>
-
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                  {ag.teammates.map((tm, idx) => (
+                {ag.membership_status !== "approved" ? (
+                  <p style={{ fontSize: "0.86rem", color: "var(--ink-muted)" }}>
+                    Your request to join <strong>{ag.agency_name}</strong> is awaiting approval from the catering owner. Once approved, you&apos;ll see your teammates and any Members Only shifts.
+                  </p>
+                ) : (
+                  <>
                     <div
-                      key={`${tm.name}-${idx}`}
                       style={{
-                        padding: "8px 12px",
-                        borderRadius: "var(--radius-sm)",
-                        background: "var(--bg-kasavu)",
-                        border: "1px solid var(--border-hairline)",
-                        fontSize: "0.84rem",
+                        fontSize: "0.82rem",
+                        fontWeight: 600,
+                        color: "var(--ink-muted)",
+                        marginBottom: "10px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
                       }}
                     >
-                      <span style={{ fontWeight: 700, color: "var(--ink-primary)" }}>{tm.name}</span>
-                      <span style={{ color: "var(--ink-muted)" }}> · {tm.role_label}</span>
+                      <Users size={14} color="var(--green-leaf)" />
+                      <span>Teammates ({ag.teammates.length}) · Names &amp; Roles Only</span>
                     </div>
-                  ))}
-                </div>
+
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                      {ag.teammates.map((tm, idx) => (
+                        <div
+                          key={`${tm.name}-${idx}`}
+                          style={{
+                            padding: "8px 12px",
+                            borderRadius: "var(--radius-sm)",
+                            background: "var(--bg-kasavu)",
+                            border: "1px solid var(--border-hairline)",
+                            fontSize: "0.84rem",
+                          }}
+                        >
+                          <span style={{ fontWeight: 700, color: "var(--ink-primary)" }}>{tm.name}</span>
+                          <span style={{ color: "var(--ink-muted)" }}> · {tm.role_label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             ))
           )}

@@ -85,6 +85,7 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 crew_id INTEGER NOT NULL,
                 admin_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved')),
                 joined_at TEXT NOT NULL DEFAULT (datetime('now')),
                 UNIQUE(crew_id, admin_id),
                 FOREIGN KEY (crew_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -112,7 +113,7 @@ def seed_agency_memberships(conn):
     ).fetchall()
     for c in crew_rows:
         conn.execute(
-            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id) VALUES (?, ?)",
+            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id, status) VALUES (?, ?, 'approved')",
             (c["id"], admin["id"]),
         )
     conn.commit()
@@ -134,6 +135,14 @@ def ensure_event_columns(conn):
     if "audience" not in cols:
         conn.execute(
             "ALTER TABLE events ADD COLUMN audience TEXT NOT NULL DEFAULT 'public'"
+        )
+    mem_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(agency_memberships)").fetchall()
+    }
+    if "status" not in mem_cols:
+        conn.execute(
+            "ALTER TABLE agency_memberships ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'"
         )
     # Backfill realistic Kerala dress codes/notes on existing seeded events if still default
     defaults = [
@@ -169,7 +178,7 @@ def seed_agency_memberships(conn):
     ).fetchall()
     for c in crew_rows:
         conn.execute(
-            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id) VALUES (?, ?)",
+            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id, status) VALUES (?, ?, 'approved')",
             (c["id"], admin["id"]),
         )
     conn.commit()
@@ -357,7 +366,7 @@ def seed_agency_memberships(conn):
     ).fetchall()
     for c in crew_rows:
         conn.execute(
-            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id) VALUES (?, ?)",
+            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id, status) VALUES (?, ?, 'approved')",
             (c["id"], admin["id"]),
         )
     conn.commit()
