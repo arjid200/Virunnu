@@ -136,10 +136,170 @@ def health():
     return jsonify({"status": "ok", "service": "virunnu-api"})
 
 
-@app.route("/api/me", methods=["GET"])
+@app.route("/api/me", methods=["GET", "PATCH"])
 @require_auth()
 def current_user():
-    return jsonify({"user": g.current_user})
+    if request.method == "GET":
+        return jsonify({"user": g.current_user})
+
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or g.current_user["name"]).strip()
+    upi_id = (data.get("upi_id") if "upi_id" in data else g.current_user["upi_id"])
+    if upi_id is not None:
+        upi_id = upi_id.strip() or None
+    new_password = data.get("new_password") or ""
+    current_password = data.get("current_password") or ""
+
+    if not name:
+        return jsonify({"error": "Name cannot be empty."}), 400
+    if g.current_user["role"] == "crew" and (not upi_id or "@" not in upi_id):
+        return jsonify({"error": "A valid UPI ID (e.g. name@okaxis) is required."}), 400
+
+    conn = get_db_connection()
+    try:
+        if new_password:
+            if len(new_password) < 6:
+                return jsonify({"error": "New password must be at least 6 characters."}), 400
+            row = conn.execute(
+                "SELECT password_hash FROM users WHERE id = ?", (g.current_user["id"],)
+            ).fetchone()
+            if not current_password or not check_password_hash(row["password_hash"], current_password):
+                return jsonify({"error": "Current password is incorrect."}), 400
+            conn.execute(
+                "UPDATE users SET name = ?, upi_id = ?, password_hash = ? WHERE id = ?",
+                (name, upi_id, generate_password_hash(new_password), g.current_user["id"]),
+            )
+        else:
+            conn.execute(
+                "UPDATE users SET name = ?, upi_id = ? WHERE id = ?",
+                (name, upi_id, g.current_user["id"]),
+            )
+        conn.commit()
+        updated = conn.execute(
+            "SELECT id, name, phone, role, agency_code, upi_id FROM users WHERE id = ?",
+            (g.current_user["id"],),
+        ).fetchone()
+        return jsonify({"user": dict(updated), "message": "Profile updated."}), 200
+    finally:
+        conn.close()
+
+
+@app.route("/api/notifications", methods=["GET"])
+@require_auth()
+def get_notifications():
+    user = g.current_user
+    conn = get_db_connection()
+    items = []
+    try:
+        if user["role"] == "admin":
+            pending_mems = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM agency_memberships WHERE admin_id = ? AND status = 'pending'",
+                (user["id"],),
+            ).fetchone()["cnt"]
+            if pending_mems > 0:
+                items.append(
+                    {
+                        "id": "adm-pending-mems",
+                        "kind": "warning",
+                        "title": f"{pending_mems} pending team request(s)",
+                        "detail": "Review crew requests in Agency Team.",
+                        "target": "/admin",
+                    }
+                )
+
+            pending_pay = conn.execute(
+                """
+                SELECT COUNT(*) AS cnt, COALESCE(SUM(p.amount), 0) AS total
+                FROM payouts p
+                JOIN bookings b ON b.id = p.booking_id
+                JOIN events e ON e.id = b.event_id
+                WHERE e.admin_id = ? AND p.status = 'pending'
+                """,
+                (user["id"],),
+            ).fetchone()
+            if pending_pay["cnt"] > 0:
+                items.append(
+                    {
+                        "id": "adm-pending-pay",
+                        "kind": "gold",
+                        "title": f"{pending_pay['cnt']} pending payout(s) · ₹{pending_pay['total']}",
+                        "detail": "Settle checked-in crew wages from the roster.",
+                        "target": "/admin",
+                    }
+                )
+
+            open_ev = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM events WHERE admin_id = ? AND status = 'open'",
+                (user["id"],),
+            ).fetchone()["cnt"]
+            items.append(
+                {
+                    "id": "adm-open-ev",
+                    "kind": "info",
+                    "title": f"{open_ev} active banquet event(s)",
+                    "detail": "Tap an event card to manage roster & PIN.",
+                    "target": "/admin",
+                }
+            )
+        else:
+            unverified = conn.execute(
+                """
+                SELECT COUNT(*) AS cnt
+                FROM bookings b
+                LEFT JOIN attendance a ON a.booking_id = b.id
+                WHERE b.crew_id = ? AND a.id IS NULL
+                """,
+                (user["id"],),
+            ).fetchone()["cnt"]
+            if unverified > 0:
+                items.append(
+                    {
+                        "id": "crew-checkin",
+                        "kind": "warning",
+                        "title": f"{unverified} shift(s) awaiting Venue PIN check-in",
+                        "detail": "Open My Shifts & Check-In at the banquet gate.",
+                        "target": "/crew",
+                    }
+                )
+
+            pending_wages = conn.execute(
+                """
+                SELECT COALESCE(SUM(p.amount), 0) AS total
+                FROM payouts p
+                JOIN bookings b ON b.id = p.booking_id
+                WHERE b.crew_id = ? AND p.status = 'pending'
+                """,
+                (user["id"],),
+            ).fetchone()["total"]
+            if pending_wages > 0:
+                items.append(
+                    {
+                        "id": "crew-pending-pay",
+                        "kind": "gold",
+                        "title": f"₹{pending_wages} pending clearance",
+                        "detail": "Verified check-in wages awaiting agency UPI settlement.",
+                        "target": "/crew",
+                    }
+                )
+
+            approved_ag = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM agency_memberships WHERE crew_id = ? AND status = 'approved'",
+                (user["id"],),
+            ).fetchone()["cnt"]
+            if approved_ag > 0:
+                items.append(
+                    {
+                        "id": "crew-ag-approved",
+                        "kind": "info",
+                        "title": f"Member of {approved_ag} catering agency team(s)",
+                        "detail": "Check My Agency & Team to view teammates.",
+                        "target": "/crew",
+                    }
+                )
+
+        return jsonify({"notifications": items})
+    finally:
+        conn.close()
 
 
 @app.route("/api/register", methods=["POST"])
@@ -430,6 +590,86 @@ def create_event():
         conn.close()
 
 
+@app.route("/api/events/<int:event_id>", methods=["PATCH"])
+@require_auth("admin")
+def update_event(event_id):
+    data = request.get_json(silent=True) or {}
+    conn = get_db_connection()
+    try:
+        event = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not event:
+            return jsonify({"error": "Event not found."}), 404
+        if event["admin_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: you do not own this event."}), 403
+
+        booked_count = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM bookings WHERE event_id = ?", (event_id,)
+        ).fetchone()["cnt"]
+
+        title = (data.get("title") or event["title"]).strip()
+        role_type = (data.get("role_type") or event["role_type"]).strip()
+        venue_name = (data.get("venue_name") or event["venue_name"]).strip()
+        city = (data.get("city") or event["city"]).strip()
+        event_date = (data.get("event_date") or event["event_date"]).strip()
+        shift_start = (data.get("shift_start") or event["shift_start"]).strip()
+        shift_end = (data.get("shift_end") or event["shift_end"]).strip()
+        dress_code = (data.get("dress_code") or event["dress_code"]).strip()
+        work_notes = (data.get("work_notes") or event["work_notes"]).strip()
+        audience = (data.get("audience") or event["audience"]).strip().lower()
+        status = (data.get("status") or event["status"]).strip().lower()
+
+        if audience not in ("public", "members"):
+            return jsonify({"error": "Audience must be 'public' or 'members'."}), 400
+        if status not in ("open", "completed"):
+            return jsonify({"error": "Status must be 'open' or 'completed'."}), 400
+
+        try:
+            slots_needed = int(data.get("slots_needed", event["slots_needed"]))
+            pay_amount = int(data.get("pay_amount", event["pay_amount"]))
+        except (ValueError, TypeError):
+            return jsonify({"error": "Invalid slots or pay amount."}), 400
+
+        if slots_needed < booked_count:
+            return jsonify({"error": f"Slots cannot be less than currently booked crew ({booked_count})."}), 400
+        if slots_needed <= 0 or pay_amount <= 0:
+            return jsonify({"error": "Slots and pay amount must be positive."}), 400
+
+        conn.execute(
+            """
+            UPDATE events
+            SET title = ?, role_type = ?, venue_name = ?, city = ?,
+                event_date = ?, shift_start = ?, shift_end = ?,
+                slots_needed = ?, pay_amount = ?, dress_code = ?,
+                work_notes = ?, audience = ?, status = ?
+            WHERE id = ?
+            """,
+            (
+                title,
+                role_type,
+                venue_name,
+                city,
+                event_date,
+                shift_start,
+                shift_end,
+                slots_needed,
+                pay_amount,
+                dress_code,
+                work_notes,
+                audience,
+                status,
+                event_id,
+            ),
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        ev_dict = dict(updated)
+        ev_dict["booked_count"] = booked_count
+        ev_dict["remaining_slots"] = max(0, ev_dict["slots_needed"] - booked_count)
+        return jsonify({"event": ev_dict}), 200
+    finally:
+        conn.close()
+
+
 @app.route("/api/events/<int:event_id>", methods=["DELETE"])
 @require_auth("admin")
 def delete_event(event_id):
@@ -673,6 +913,7 @@ def event_roster(event_id):
                 a.verified_by,
                 p.id AS payout_id,
                 p.amount AS payout_amount,
+                COALESCE(p.bonus_amount, 0) AS bonus_amount,
                 p.status AS payout_status,
                 p.transaction_ref,
                 p.paid_at
@@ -816,6 +1057,7 @@ def crew_dashboard(crew_id):
                 a.verified_by,
                 p.id AS payout_id,
                 p.amount AS payout_amount,
+                COALESCE(p.bonus_amount, 0) AS bonus_amount,
                 p.status AS payout_status,
                 p.transaction_ref,
                 p.paid_at
@@ -939,6 +1181,13 @@ def mark_payout_paid(payout_id):
     if not transaction_ref:
         return jsonify({"error": "UPI transaction reference is required."}), 400
 
+    try:
+        bonus_amount = int(data.get("bonus_amount") or 0)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Bonus amount must be a valid integer."}), 400
+    if bonus_amount < 0:
+        return jsonify({"error": "Bonus amount cannot be negative."}), 400
+
     conn = get_db_connection()
     try:
         payout = conn.execute(
@@ -959,13 +1208,14 @@ def mark_payout_paid(payout_id):
             return jsonify({"error": "Payout has already been settled."}), 409
 
         paid_at = datetime.now().isoformat(timespec="seconds")
+        new_total = payout["amount"] + bonus_amount
         conn.execute(
             """
             UPDATE payouts
-            SET status = 'paid', transaction_ref = ?, paid_at = ?
+            SET status = 'paid', amount = ?, bonus_amount = ?, transaction_ref = ?, paid_at = ?
             WHERE id = ?
             """,
-            (transaction_ref, paid_at, payout_id),
+            (new_total, bonus_amount, transaction_ref, paid_at, payout_id),
         )
         conn.commit()
         updated = conn.execute(
@@ -1051,6 +1301,7 @@ def export_event_csv(event_id):
                 COALESCE(a.check_in_time, 'Awaiting Check-In') AS check_in_time,
                 COALESCE(UPPER(a.verified_by), '-') AS verified_by,
                 COALESCE(p.amount, ?) AS wage_inr,
+                COALESCE(p.bonus_amount, 0) AS bonus_inr,
                 COALESCE(UPPER(p.status), 'UNVERIFIED') AS payout_status,
                 COALESCE(p.transaction_ref, '-') AS transaction_ref,
                 COALESCE(p.paid_at, '-') AS paid_at
@@ -1078,6 +1329,7 @@ def export_event_csv(event_id):
                 "Check-In Time",
                 "Verified By",
                 "Wage (INR)",
+                "Bonus (INR)",
                 "Payout Status",
                 "UPI Transaction Ref",
                 "Paid At",
@@ -1096,6 +1348,7 @@ def export_event_csv(event_id):
                     r["check_in_time"],
                     r["verified_by"],
                     r["wage_inr"],
+                    r["bonus_inr"],
                     r["payout_status"],
                     r["transaction_ref"],
                     r["paid_at"],

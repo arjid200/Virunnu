@@ -107,10 +107,11 @@ Pre-seeded automatically on first run (also available via **1-Click Demo Fill** 
 | Method | Endpoint | Auth | Purpose |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/register` · `/api/login` | Public | Account creation & signed token login |
-| `GET` | `/api/me` | Bearer | Verify current session & user profile |
+| `GET` / `PATCH` | `/api/me` | Bearer | Verify session or update name, UPI ID & password |
+| `GET` | `/api/notifications` | Bearer | Role-aware live alerts (pending requests, check-ins, payouts) |
 | `GET` | `/api/public-stats` | Public | Live banquet counts & featured shifts for Landing Page |
 | `GET` / `POST` | `/api/events` | Bearer | List shifts (`venue_pin` admin-only; `members` shifts gated) / Publish event + auto PIN |
-| `DELETE` | `/api/events/<id>` | Admin | Delete an owned event (with confirmation guard in UI) |
+| `PATCH` / `DELETE` | `/api/events/<id>` | Admin | Edit event / mark completed, or delete an owned event |
 | `GET` | `/api/admin/members` | Admin | View joined/pending agency crew members (full details) |
 | `POST` | `/api/admin/members/<id>/review` | Admin | Approve, decline, or remove an agency crew member |
 | `POST` | `/api/crew/join-agency` | Crew | Request to join a catering agency using its invite code (`KERALA26`) |
@@ -121,6 +122,6 @@ Pre-seeded automatically on first run (also available via **1-Click Demo Fill** 
 | `DELETE` | `/api/bookings/<id>` | Crew | Cancel unverified shift & free slot |
 | `GET` | `/api/crew/<id>/dashboard` | Crew | Crew wallet summary & shift history (IDOR-protected) |
 | `POST` | `/api/checkin` | Crew | Verify arrival via 4-digit Venue PIN |
-| `POST` | `/api/payouts/<id>/pay` | Admin | Settle payout with UPI transaction reference |
+| `POST` | `/api/payouts/<id>/pay` | Admin | Settle payout with UPI transaction reference & optional `+₹` bonus |
 | `POST` | `/api/events/<id>/pay-all` | Admin | Batch-settle all pending payouts for an event |
 | `GET` | `/api/events/<id>/export-csv` | Admin | Download event attendance & wage sheet CSV |

@@ -3,10 +3,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { animate, stagger } from "animejs";
 import {
   Check,
+  CheckCircle2,
   Copy,
   Download,
   MapPin,
+  Pencil,
   Plus,
+  Search,
   Trash2,
   Users,
   X,
@@ -30,9 +33,13 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
 
   // Payout inline state: { [payoutId]: txRef }
   const [txRefs, setTxRefs] = useState({});
+  const [bonusAmounts, setBonusAmounts] = useState({});
   const [payingId, setPayingId] = useState(null);
   const [payingAll, setPayingAll] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [editingEventId, setEditingEventId] = useState(null);
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [teamSearch, setTeamSearch] = useState("");
   const [statusBanner, setStatusBanner] = useState("");
 
   // Create Event Form
@@ -152,13 +159,104 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
     setTimeout(() => setCopiedCode(false), 1800);
   };
 
+  const filteredRoster = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    if (!q) return roster;
+    return roster.filter(
+      (r) =>
+        r.crew_name.toLowerCase().includes(q) ||
+        r.crew_phone.toLowerCase().includes(q) ||
+        (r.upi_id || "").toLowerCase().includes(q)
+    );
+  }, [roster, rosterSearch]);
+
+  const filteredTeamMembers = useMemo(() => {
+    const q = teamSearch.trim().toLowerCase();
+    if (!q) return teamMembers;
+    return teamMembers.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.phone.toLowerCase().includes(q) ||
+        (m.latest_role || "").toLowerCase().includes(q)
+    );
+  }, [teamMembers, teamSearch]);
+
+  const openCreateDrawer = () => {
+    setEditingEventId(null);
+    setFormError("");
+    setForm({
+      title: "",
+      role_type: "Sadhya Leaf Server",
+      venue_name: "",
+      city: "Kochi",
+      lat: "9.9894",
+      lng: "76.2683",
+      event_date: new Date().toISOString().slice(0, 10),
+      shift_start: "09:00",
+      shift_end: "16:30",
+      slots_needed: "10",
+      pay_amount: "900",
+      dress_code: "Kasavu Mundu & White Shirt",
+      work_notes: "Report 20 mins early · Meals provided",
+      audience: "public",
+    });
+    setDrawerOpen(true);
+  };
+
+  const openEditDrawer = (e, ev) => {
+    e.stopPropagation();
+    setEditingEventId(ev.id);
+    setFormError("");
+    setForm({
+      title: ev.title,
+      role_type: ev.role_type,
+      venue_name: ev.venue_name,
+      city: ev.city,
+      lat: String(ev.lat ?? "9.9894"),
+      lng: String(ev.lng ?? "76.2683"),
+      event_date: ev.event_date,
+      shift_start: ev.shift_start,
+      shift_end: ev.shift_end,
+      slots_needed: String(ev.slots_needed),
+      pay_amount: String(ev.pay_amount),
+      dress_code: ev.dress_code || "Kasavu Mundu & White Shirt",
+      work_notes: ev.work_notes || "Report 20 mins early · Meals provided",
+      audience: ev.audience || "public",
+    });
+    setDrawerOpen(true);
+  };
+
+  const handleToggleEventStatus = async (e, ev) => {
+    e.stopPropagation();
+    const nextStatus = ev.status === "open" ? "completed" : "open";
+    const res = await fetch(`/api/events/${ev.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...authHeaders },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (res.status === 401) {
+      onUnauthorized?.();
+      return;
+    }
+    if (res.ok) {
+      await fetchEvents();
+      setStatusBanner(
+        nextStatus === "completed"
+          ? `Marked "${ev.title}" as Completed.`
+          : `Reopened "${ev.title}" for bookings.`
+      );
+    }
+  };
+
   const handleCreateEvent = async (e) => {
     e.preventDefault();
     setFormError("");
     setCreating(true);
     try {
-      const res = await fetch("/api/events", {
-        method: "POST",
+      const url = editingEventId ? `/api/events/${editingEventId}` : "/api/events";
+      const method = editingEventId ? "PATCH" : "POST";
+      const res = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           ...form,
@@ -174,13 +272,18 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
       }
       const data = await res.json();
       if (!res.ok) {
-        setFormError(data.error || "Could not create event.");
+        setFormError(data.error || "Could not save event.");
         return;
       }
       await fetchEvents();
       setSelectedEventId(data.event.id);
       setDrawerOpen(false);
-      setStatusBanner(`Created "${data.event.title}" · Venue PIN: ${data.event.venue_pin}`);
+      setStatusBanner(
+        editingEventId
+          ? `Updated "${data.event.title}".`
+          : `Created "${data.event.title}" · Venue PIN: ${data.event.venue_pin}`
+      );
+      setEditingEventId(null);
     } finally {
       setCreating(false);
     }
@@ -190,12 +293,13 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
     const ref = isDemo
       ? `UPIDEMO${Math.floor(100000 + Math.random() * 900000)}`
       : (txRefs[payoutId] || "").trim() || `UPI${Date.now().toString().slice(-8)}`;
+    const bonus = Math.max(0, Number(bonusAmounts[payoutId] || 0));
     setPayingId(payoutId);
     try {
       const res = await fetch(`/api/payouts/${payoutId}/pay`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify({ transaction_ref: ref }),
+        body: JSON.stringify({ transaction_ref: ref, bonus_amount: bonus }),
       });
       if (res.status === 401) {
         onUnauthorized?.();
@@ -203,7 +307,11 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
       }
       if (res.ok) {
         await fetchRoster(selectedEventId);
-        setStatusBanner(`Payout settled with UPI Ref ${ref}`);
+        setStatusBanner(
+          bonus > 0
+            ? `Payout settled (+₹${bonus} bonus) with UPI Ref ${ref}`
+            : `Payout settled with UPI Ref ${ref}`
+        );
       }
     } finally {
       setPayingId(null);
@@ -340,7 +448,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
             whileTap={{ scale: 0.98 }}
             type="button"
             className="btn btn-primary"
-            onClick={() => setDrawerOpen(true)}
+            onClick={openCreateDrawer}
           >
             <Plus size={16} /> Post New Catering Event
           </motion.button>
@@ -376,13 +484,34 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                   Joined Agency Team Members ({teamMembers.length})
                 </h2>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setShowTeamPanel(false)}
-              >
-                Hide Team
-              </button>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{ position: "relative" }}>
+                  <Search
+                    size={13}
+                    style={{
+                      position: "absolute",
+                      left: "9px",
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      color: "var(--ink-muted)",
+                    }}
+                  />
+                  <input
+                    className="input"
+                    placeholder="Search team..."
+                    value={teamSearch}
+                    onChange={(e) => setTeamSearch(e.target.value)}
+                    style={{ padding: "5px 10px 5px 28px", fontSize: "0.8rem", width: "170px" }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setShowTeamPanel(false)}
+                >
+                  Hide Team
+                </button>
+              </div>
             </div>
             <div className="editorial-table-wrap">
               <table className="editorial-table">
@@ -397,14 +526,16 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {teamMembers.length === 0 ? (
+                  {filteredTeamMembers.length === 0 ? (
                     <tr>
                       <td colSpan={6} style={{ textAlign: "center", padding: "24px", color: "var(--ink-muted)" }}>
-                        No crew members have requested to join with code {user.agency_code || "KERALA26"} yet.
+                        {teamMembers.length === 0
+                          ? `No crew members have requested to join with code ${user.agency_code || "KERALA26"} yet.`
+                          : "No team members match your search."}
                       </td>
                     </tr>
                   ) : (
-                    teamMembers.map((m) => (
+                    filteredTeamMembers.map((m) => (
                       <tr key={m.membership_id}>
                         <td style={{ fontWeight: 600 }}>{m.name}</td>
                         <td className="mono">{m.phone}</td>
@@ -614,6 +745,11 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                             Members Only
                           </span>
                         )}
+                        {ev.status === "completed" && (
+                          <span className="pill pill-muted" style={{ fontSize: "0.68rem", marginLeft: "4px" }}>
+                            Completed
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
                         {ev.role_type} · ₹{ev.pay_amount}/shift
@@ -652,14 +788,32 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                     <span className="mono" style={{ fontWeight: 600 }}>
                       {ev.booked_count} / {ev.slots_needed} Filled
                     </span>
-                    <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                    <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        onClick={(e) => openEditDrawer(e, ev)}
+                        className="btn btn-secondary btn-sm"
+                        title="Edit Event"
+                        style={{ padding: "4px 8px", fontSize: "0.74rem" }}
+                      >
+                        <Pencil size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleEventStatus(e, ev)}
+                        className="btn btn-secondary btn-sm"
+                        title={ev.status === "open" ? "Mark Completed" : "Reopen Event"}
+                        style={{ padding: "4px 8px", fontSize: "0.74rem" }}
+                      >
+                        <CheckCircle2 size={12} /> {ev.status === "open" ? "Complete" : "Reopen"}
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => handleExportCsv(e, ev.id)}
                         className="btn btn-secondary btn-sm"
                         style={{ padding: "4px 9px", fontSize: "0.74rem" }}
                       >
-                        <Download size={12} /> Export CSV
+                        <Download size={12} /> CSV
                       </button>
                       {confirmDeleteId === ev.id ? (
                         <div
@@ -751,6 +905,25 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
 
             {selectedEvent && (
               <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <div style={{ position: "relative" }}>
+                  <Search
+                    size={13}
+                    style={{
+                      position: "absolute",
+                      left: "9px",
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      color: "var(--ink-muted)",
+                    }}
+                  />
+                  <input
+                    className="input"
+                    placeholder="Search roster..."
+                    value={rosterSearch}
+                    onChange={(e) => setRosterSearch(e.target.value)}
+                    style={{ padding: "5px 10px 5px 28px", fontSize: "0.8rem", width: "155px" }}
+                  />
+                </div>
                 <span className="pill pill-leaf mono">
                   <Users size={13} /> {roster.length}/{selectedEvent.slots_needed} Claimed
                 </span>
@@ -781,14 +954,16 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                 </tr>
               </thead>
               <tbody>
-                {roster.length === 0 ? (
+                {filteredRoster.length === 0 ? (
                   <tr>
                     <td colSpan={4} style={{ textAlign: "center", padding: "32px", color: "var(--ink-muted)" }}>
-                      No crew have claimed slots for this event yet.
+                      {roster.length === 0
+                        ? "No crew have claimed slots for this event yet."
+                        : "No crew members match your search."}
                     </td>
                   </tr>
                 ) : (
-                  roster.map((row) => (
+                  filteredRoster.map((row) => (
                     <tr key={row.booking_id}>
                       <td>
                         <div style={{ fontWeight: 600 }}>{row.crew_name}</div>
@@ -818,13 +993,32 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                           </span>
                         ) : row.payout_status === "paid" ? (
                           <div>
-                            <span className="pill pill-leaf">Paid ₹{row.payout_amount}</span>
+                            <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                              <span className="pill pill-leaf">Paid ₹{row.payout_amount}</span>
+                              {row.bonus_amount > 0 && (
+                                <span className="pill pill-gold mono">+₹{row.bonus_amount} bonus</span>
+                              )}
+                            </div>
                             <div className="mono" style={{ fontSize: "0.74rem", color: "var(--ink-muted)", marginTop: "3px" }}>
                               {row.transaction_ref}
                             </div>
                           </div>
                         ) : (
                           <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                            <input
+                              type="number"
+                              min="0"
+                              className="input mono"
+                              placeholder="+Bonus ₹"
+                              value={bonusAmounts[row.payout_id] || ""}
+                              onChange={(e) =>
+                                setBonusAmounts((prev) => ({
+                                  ...prev,
+                                  [row.payout_id]: e.target.value,
+                                }))
+                              }
+                              style={{ padding: "6px 8px", fontSize: "0.78rem", width: "86px" }}
+                            />
                             <input
                               type="text"
                               className="input mono"
@@ -836,7 +1030,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                                   [row.payout_id]: e.target.value,
                                 }))
                               }
-                              style={{ padding: "6px 8px", fontSize: "0.78rem", width: "115px" }}
+                              style={{ padding: "6px 8px", fontSize: "0.78rem", width: "110px" }}
                             />
                             <motion.button
                               whileTap={{ scale: 0.98 }}
@@ -855,7 +1049,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                               className="btn btn-gold btn-sm"
                               title="Simulate instant UPI payout for demo"
                             >
-                              Demo Pay ₹{row.payout_amount}
+                              Demo Pay ₹{row.payout_amount + Math.max(0, Number(bonusAmounts[row.payout_id] || 0))}
                             </motion.button>
                           </div>
                         )}
@@ -905,9 +1099,11 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
                 <div>
                   <span className="pill pill-gold" style={{ marginBottom: "4px" }}>
-                    New Banquet Shift
+                    {editingEventId ? "Update Banquet Shift" : "New Banquet Shift"}
                   </span>
-                  <h2 style={{ fontSize: "1.3rem" }}>Post Catering Event</h2>
+                  <h2 style={{ fontSize: "1.3rem" }}>
+                    {editingEventId ? "Edit Catering Event" : "Post Catering Event"}
+                  </h2>
                 </div>
                 <button
                   type="button"
@@ -1069,7 +1265,11 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                   className="btn btn-primary"
                   style={{ marginTop: "6px" }}
                 >
-                  {creating ? "Publishing..." : "Publish Event & Generate Venue PIN"}
+                  {creating
+                    ? "Saving..."
+                    : editingEventId
+                    ? "Save Event Changes"
+                    : "Publish Event & Generate Venue PIN"}
                 </motion.button>
               </form>
             </motion.div>

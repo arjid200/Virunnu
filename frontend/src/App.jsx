@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { Navbar } from "./components/Navbar";
 import { AuthModal } from "./components/AuthModal";
+import { ProfileModal } from "./components/ProfileModal";
 import { LandingPage } from "./pages/LandingPage";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { CrewDashboard } from "./pages/CrewDashboard";
@@ -27,6 +28,7 @@ export default function App() {
     mode: "login",
     role: "crew",
   });
+  const [profileOpen, setProfileOpen] = useState(false);
   const navigate = useNavigate();
 
   // Verify stored token against backend /api/me on mount
@@ -77,6 +79,11 @@ export default function App() {
     navigate("/");
   };
 
+  const handleUserUpdated = (updatedUser) => {
+    localStorage.setItem("virunnu_user", JSON.stringify(updatedUser));
+    setUser(updatedUser);
+  };
+
   if (!authChecked) {
     return (
       <div
@@ -95,7 +102,13 @@ export default function App() {
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      <Navbar user={user} onOpenAuth={openAuth} onLogout={handleLogout} />
+      <Navbar
+        user={user}
+        token={token}
+        onOpenAuth={openAuth}
+        onOpenProfile={() => setProfileOpen(true)}
+        onLogout={handleLogout}
+      />
 
       <main style={{ flex: 1 }}>
         <Routes>
@@ -146,6 +159,14 @@ export default function App() {
         initialRole={authModal.role}
         onClose={() => setAuthModal((prev) => ({ ...prev, isOpen: false }))}
         onAuthSuccess={handleAuthSuccess}
+      />
+
+      <ProfileModal
+        isOpen={profileOpen}
+        user={user}
+        token={token}
+        onClose={() => setProfileOpen(false)}
+        onUserUpdated={handleUserUpdated}
       />
     </div>
   );

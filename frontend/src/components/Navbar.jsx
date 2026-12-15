@@ -1,18 +1,43 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { LogOut, Menu, ShieldCheck, UserCheck, X } from "lucide-react";
+import { Bell, LogOut, Menu, Settings, ShieldCheck, UserCheck, X } from "lucide-react";
 
 const EDITORIAL_EASE = [0.22, 1, 0.36, 1];
 
-export function Navbar({ user, onOpenAuth, onLogout }) {
+export function Navbar({ user, token, onOpenAuth, onOpenProfile, onLogout }) {
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === "/";
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+
+  const fetchNotifications = useCallback(async () => {
+    if (!user || !token) {
+      setNotifications([]);
+      return;
+    }
+    try {
+      const res = await fetch("/api/notifications", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data.notifications || []);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }, [user, token]);
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications, location.pathname]);
 
   const closeAnd = (fn) => {
     setMobileOpen(false);
+    setNotifOpen(false);
     fn();
   };
 
@@ -39,7 +64,10 @@ export function Navbar({ user, onOpenAuth, onLogout }) {
       >
         <Link
           to="/"
-          onClick={() => setMobileOpen(false)}
+          onClick={() => {
+            setMobileOpen(false);
+            setNotifOpen(false);
+          }}
           style={{
             display: "flex",
             alignItems: "baseline",
@@ -86,9 +114,46 @@ export function Navbar({ user, onOpenAuth, onLogout }) {
           </nav>
         )}
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", position: "relative" }}>
           {user ? (
             <>
+              <motion.button
+                whileTap={{ scale: 0.96 }}
+                type="button"
+                aria-label="Notifications"
+                className="btn btn-secondary btn-sm"
+                style={{ padding: "7px 9px", position: "relative" }}
+                onClick={() => {
+                  fetchNotifications();
+                  setNotifOpen((prev) => !prev);
+                }}
+              >
+                <Bell size={15} />
+                {notifications.length > 0 && (
+                  <span
+                    className="mono"
+                    style={{
+                      position: "absolute",
+                      top: "-4px",
+                      right: "-4px",
+                      minWidth: "16px",
+                      height: "16px",
+                      borderRadius: "999px",
+                      background: "var(--spice-terracotta)",
+                      color: "#FFFFFF",
+                      fontSize: "0.65rem",
+                      fontWeight: 700,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: "0 4px",
+                    }}
+                  >
+                    {notifications.length}
+                  </span>
+                )}
+              </motion.button>
+
               <motion.button
                 whileTap={{ scale: 0.98 }}
                 type="button"
@@ -104,6 +169,19 @@ export function Navbar({ user, onOpenAuth, onLogout }) {
                 )}
                 <span>{user.role === "admin" ? "Admin Portal" : "Crew Portal"}</span>
               </motion.button>
+
+              <motion.button
+                whileTap={{ scale: 0.96 }}
+                type="button"
+                aria-label="Profile Settings"
+                title="Profile & Payout Settings"
+                className="btn btn-secondary btn-sm nav-links-desktop"
+                style={{ padding: "7px 9px" }}
+                onClick={() => closeAnd(onOpenProfile)}
+              >
+                <Settings size={15} />
+              </motion.button>
+
               <motion.button
                 whileTap={{ scale: 0.98 }}
                 type="button"
@@ -125,6 +203,72 @@ export function Navbar({ user, onOpenAuth, onLogout }) {
               Login / Join
             </motion.button>
           )}
+
+          {/* Notifications Dropdown */}
+          <AnimatePresence>
+            {notifOpen && user && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.97 }}
+                transition={{ duration: 0.18, ease: EDITORIAL_EASE }}
+                className="card"
+                style={{
+                  position: "absolute",
+                  top: "44px",
+                  right: 0,
+                  width: "300px",
+                  maxWidth: "calc(100vw - 32px)",
+                  padding: "14px",
+                  zIndex: 55,
+                  boxShadow: "0 16px 36px rgba(18,21,19,0.14)",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                  <span className="mono" style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--gold-kasavu)" }}>
+                    LIVE ALERTS
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen(false)}
+                    style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink-muted)" }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                {notifications.length === 0 ? (
+                  <div style={{ fontSize: "0.82rem", color: "var(--ink-muted)", padding: "8px 0" }}>
+                    All caught up — no pending alerts.
+                  </div>
+                ) : (
+                  <div style={{ display: "grid", gap: "8px" }}>
+                    {notifications.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => closeAnd(() => navigate(n.target))}
+                        style={{
+                          textAlign: "left",
+                          padding: "9px 10px",
+                          borderRadius: "var(--radius-sm)",
+                          background: "var(--bg-kasavu)",
+                          border: "1px solid var(--border-hairline)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--ink-primary)" }}>
+                          {n.title}
+                        </div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--ink-muted)", marginTop: "2px" }}>
+                          {n.detail}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Mobile Hamburger Toggle */}
           <motion.button
@@ -226,14 +370,24 @@ export function Navbar({ user, onOpenAuth, onLogout }) {
               )}
 
               {user ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ width: "100%", marginTop: "4px" }}
-                  onClick={() => closeAnd(onLogout)}
-                >
-                  <LogOut size={15} /> Sign Out ({user.name})
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ width: "100%" }}
+                    onClick={() => closeAnd(onOpenProfile)}
+                  >
+                    <Settings size={15} /> Profile &amp; Payout Settings
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ width: "100%" }}
+                    onClick={() => closeAnd(onLogout)}
+                  >
+                    <LogOut size={15} /> Sign Out ({user.name})
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"

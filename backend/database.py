@@ -75,6 +75,7 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 booking_id INTEGER UNIQUE NOT NULL,
                 amount INTEGER NOT NULL,
+                bonus_amount INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'paid')),
                 transaction_ref TEXT,
                 paid_at TEXT,
@@ -143,6 +144,14 @@ def ensure_event_columns(conn):
     if "status" not in mem_cols:
         conn.execute(
             "ALTER TABLE agency_memberships ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'"
+        )
+    pay_cols = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(payouts)").fetchall()
+    }
+    if "bonus_amount" not in pay_cols:
+        conn.execute(
+            "ALTER TABLE payouts ADD COLUMN bonus_amount INTEGER NOT NULL DEFAULT 0"
         )
     # Backfill realistic Kerala dress codes/notes on existing seeded events if still default
     defaults = [

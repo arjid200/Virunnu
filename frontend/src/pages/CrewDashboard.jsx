@@ -98,6 +98,7 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
 
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
+      if (ev.status !== "open") return false;
       const matchesCity = cityFilter === "All" || ev.city === cityFilter;
       const q = searchQuery.trim().toLowerCase();
       const matchesSearch =
@@ -776,6 +777,11 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                       <td className="mono">{s.event_date}</td>
                       <td className="mono" style={{ fontWeight: 700 }}>
                         ₹{s.payout_amount}
+                        {s.bonus_amount > 0 && (
+                          <span className="pill pill-gold" style={{ marginLeft: "6px", fontSize: "0.7rem" }}>
+                            +₹{s.bonus_amount} bonus
+                          </span>
+                        )}
                       </td>
                       <td>
                         {s.payout_status === "paid" ? (
