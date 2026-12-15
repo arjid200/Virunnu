@@ -28,6 +28,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
   const [txRefs, setTxRefs] = useState({});
   const [payingId, setPayingId] = useState(null);
   const [payingAll, setPayingAll] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [statusBanner, setStatusBanner] = useState("");
 
   // Create Event Form
@@ -247,6 +248,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
       return;
     }
     if (res.ok) {
+      setConfirmDeleteId(null);
       if (selectedEventId === eventId) {
         setSelectedEventId(null);
         setRoster([]);
@@ -457,20 +459,55 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                       >
                         <Download size={12} /> Export CSV
                       </button>
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeleteEvent(e, ev.id, ev.title)}
-                        className="btn btn-secondary btn-sm"
-                        title="Delete Event"
-                        style={{
-                          padding: "4px 8px",
-                          fontSize: "0.74rem",
-                          color: "var(--spice-terracotta)",
-                          borderColor: "rgba(200,75,40,0.3)",
-                        }}
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                      {confirmDeleteId === ev.id ? (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteEvent(e, ev.id, ev.title)}
+                            className="btn btn-sm"
+                            style={{
+                              padding: "4px 8px",
+                              fontSize: "0.72rem",
+                              background: "var(--spice-terracotta)",
+                              color: "#FFFFFF",
+                            }}
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteId(null);
+                            }}
+                            className="btn btn-secondary btn-sm"
+                            style={{ padding: "4px 7px", fontSize: "0.72rem" }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteId(ev.id);
+                          }}
+                          className="btn btn-secondary btn-sm"
+                          title="Delete Event"
+                          style={{
+                            padding: "4px 8px",
+                            fontSize: "0.74rem",
+                            color: "var(--spice-terracotta)",
+                            borderColor: "rgba(200,75,40,0.3)",
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
                     </div>
                   </div>
 
