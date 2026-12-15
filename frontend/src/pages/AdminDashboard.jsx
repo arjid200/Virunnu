@@ -7,6 +7,7 @@ import {
   Download,
   MapPin,
   Plus,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -235,6 +236,26 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
     URL.revokeObjectURL(url);
   };
 
+  const handleDeleteEvent = async (e, eventId, title) => {
+    e.stopPropagation();
+    const res = await fetch(`/api/events/${eventId}`, {
+      method: "DELETE",
+      headers: authHeaders,
+    });
+    if (res.status === 401) {
+      onUnauthorized?.();
+      return;
+    }
+    if (res.ok) {
+      if (selectedEventId === eventId) {
+        setSelectedEventId(null);
+        setRoster([]);
+      }
+      await fetchEvents();
+      setStatusBanner(`Deleted event "${title}".`);
+    }
+  };
+
   return (
     <div ref={cascadeRef} className="container" style={{ padding: "28px 24px 64px" }}>
       {/* Header */}
@@ -427,14 +448,30 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                     <span className="mono" style={{ fontWeight: 600 }}>
                       {ev.booked_count} / {ev.slots_needed} Filled
                     </span>
-                    <button
-                      type="button"
-                      onClick={(e) => handleExportCsv(e, ev.id)}
-                      className="btn btn-secondary btn-sm"
-                      style={{ padding: "4px 9px", fontSize: "0.74rem" }}
-                    >
-                      <Download size={12} /> Export Wage CSV
-                    </button>
+                    <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        onClick={(e) => handleExportCsv(e, ev.id)}
+                        className="btn btn-secondary btn-sm"
+                        style={{ padding: "4px 9px", fontSize: "0.74rem" }}
+                      >
+                        <Download size={12} /> Export CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteEvent(e, ev.id, ev.title)}
+                        className="btn btn-secondary btn-sm"
+                        title="Delete Event"
+                        style={{
+                          padding: "4px 8px",
+                          fontSize: "0.74rem",
+                          color: "var(--spice-terracotta)",
+                          borderColor: "rgba(200,75,40,0.3)",
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="slot-bar-track">

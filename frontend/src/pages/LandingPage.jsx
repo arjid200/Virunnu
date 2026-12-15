@@ -122,7 +122,7 @@ export function LandingPage({ onOpenAuth }) {
         style={{
           position: "relative",
           overflow: "hidden",
-          padding: "48px 0 44px",
+          padding: "32px 0 36px",
           background:
             "radial-gradient(circle at 82% 28%, rgba(198, 147, 32, 0.13) 0%, rgba(250, 247, 240, 0) 54%)",
         }}
@@ -207,9 +207,9 @@ export function LandingPage({ onOpenAuth }) {
               {/* Staggered Typographic Mask Reveal Headline */}
               <h1
                 style={{
-                  fontSize: "clamp(2.35rem, 4.7vw, 3.6rem)",
+                  fontSize: "clamp(2.25rem, 4.3vw, 3.35rem)",
                   lineHeight: 1.06,
-                  marginBottom: "20px",
+                  marginBottom: "16px",
                   fontWeight: 800,
                 }}
               >
@@ -236,11 +236,11 @@ export function LandingPage({ onOpenAuth }) {
               <p
                 className="hero-reveal"
                 style={{
-                  fontSize: "1.06rem",
+                  fontSize: "1.02rem",
                   color: "var(--ink-muted)",
                   maxWidth: "520px",
-                  marginBottom: "28px",
-                  lineHeight: 1.62,
+                  marginBottom: "20px",
+                  lineHeight: 1.58,
                 }}
               >
                 From Grand Sadhyas in Kochi to Royal Nikah banquets in Thrissur —
@@ -250,24 +250,24 @@ export function LandingPage({ onOpenAuth }) {
 
               <div
                 className="hero-reveal"
-                style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginBottom: "30px" }}
+                style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginBottom: "22px" }}
               >
                 <motion.button
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   type="button"
                   className="btn btn-primary"
-                  style={{ padding: "12px 22px", fontSize: "0.95rem" }}
+                  style={{ padding: "10px 16px", fontSize: "0.88rem" }}
                   onClick={() => onOpenAuth("register", "admin")}
                 >
-                  Post a Catering Shift <ArrowRight size={17} />
+                  Post a Catering Shift <ArrowRight size={15} />
                 </motion.button>
                 <motion.button
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   type="button"
                   className="btn btn-secondary"
-                  style={{ padding: "12px 22px", fontSize: "0.95rem" }}
+                  style={{ padding: "10px 16px", fontSize: "0.88rem" }}
                   onClick={() => onOpenAuth("register", "crew")}
                 >
                   Join as Event Crew
@@ -276,10 +276,10 @@ export function LandingPage({ onOpenAuth }) {
                   whileTap={{ scale: 0.98 }}
                   type="button"
                   className="btn btn-gold"
-                  style={{ padding: "12px 18px", fontSize: "0.9rem" }}
+                  style={{ padding: "10px 14px", fontSize: "0.86rem" }}
                   onClick={() => onOpenAuth("login")}
                 >
-                  <Sparkles size={15} /> Try 1-Click Demo
+                  <Sparkles size={14} /> Try 1-Click Demo
                 </motion.button>
               </div>
 

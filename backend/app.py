@@ -418,6 +418,24 @@ def create_event():
         conn.close()
 
 
+@app.route("/api/events/<int:event_id>", methods=["DELETE"])
+@require_auth("admin")
+def delete_event(event_id):
+    conn = get_db_connection()
+    try:
+        event = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not event:
+            return jsonify({"error": "Event not found."}), 404
+        if event["admin_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: you do not own this event."}), 403
+
+        conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
+        conn.commit()
+        return jsonify({"message": "Event deleted."}), 200
+    finally:
+        conn.close()
+
+
 @app.route("/api/events/<int:event_id>/roster", methods=["GET"])
 @require_auth("admin")
 def event_roster(event_id):
