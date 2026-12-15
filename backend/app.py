@@ -624,6 +624,30 @@ def crew_agencies():
         conn.close()
 
 
+@app.route("/api/crew/agencies/<int:admin_id>", methods=["DELETE"])
+@require_auth("crew")
+def crew_leave_agency(admin_id):
+    conn = get_db_connection()
+    try:
+        row = conn.execute(
+            "SELECT id, status FROM agency_memberships WHERE crew_id = ? AND admin_id = ?",
+            (g.current_user["id"], admin_id),
+        ).fetchone()
+        if not row:
+            return jsonify({"error": "Agency membership not found."}), 404
+
+        conn.execute("DELETE FROM agency_memberships WHERE id = ?", (row["id"],))
+        conn.commit()
+        msg = (
+            "Join request cancelled."
+            if row["status"] == "pending"
+            else "You have left the catering agency."
+        )
+        return jsonify({"message": msg}), 200
+    finally:
+        conn.close()
+
+
 @app.route("/api/events/<int:event_id>/roster", methods=["GET"])
 @require_auth("admin")
 def event_roster(event_id):

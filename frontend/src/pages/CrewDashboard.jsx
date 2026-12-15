@@ -45,6 +45,7 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
   const [agencies, setAgencies] = useState([]);
   const [inviteCode, setInviteCode] = useState("");
   const [joiningAgency, setJoiningAgency] = useState(false);
+  const [leavingAgencyId, setLeavingAgencyId] = useState(null);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
   // Venue Check-In State
@@ -184,6 +185,30 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
       setFeedback({ type: "success", text: data.message });
     } finally {
       setJoiningAgency(false);
+    }
+  };
+
+  const handleLeaveAgency = async (adminId) => {
+    setLeavingAgencyId(adminId);
+    setFeedback({ type: "", text: "" });
+    try {
+      const res = await fetch(`/api/crew/agencies/${adminId}`, {
+        method: "DELETE",
+        headers: authHeaders,
+      });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: "error", text: data.error || "Could not leave agency." });
+        return;
+      }
+      await loadData();
+      setFeedback({ type: "success", text: data.message });
+    } finally {
+      setLeavingAgencyId(null);
     }
   };
 
@@ -838,7 +863,28 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                     </span>
                     <h3 style={{ fontSize: "1.18rem" }}>{ag.agency_name}</h3>
                   </div>
-                  <span className="pill pill-gold mono">CODE: {ag.agency_code}</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <span className="pill pill-gold mono">CODE: {ag.agency_code}</span>
+                    <button
+                      type="button"
+                      disabled={leavingAgencyId === ag.admin_id}
+                      onClick={() => handleLeaveAgency(ag.admin_id)}
+                      className="btn btn-secondary btn-sm"
+                      style={{
+                        color: "var(--spice-terracotta)",
+                        borderColor: "rgba(200,75,40,0.35)",
+                      }}
+                    >
+                      <XCircle size={13} />
+                      <span>
+                        {leavingAgencyId === ag.admin_id
+                          ? "Updating..."
+                          : ag.membership_status === "approved"
+                          ? "Leave Agency"
+                          : "Cancel Request"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
                 {ag.membership_status !== "approved" ? (

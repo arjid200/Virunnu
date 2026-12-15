@@ -111,9 +111,11 @@ Pre-seeded automatically on first run (also available via **1-Click Demo Fill** 
 | `GET` | `/api/public-stats` | Public | Live banquet counts & featured shifts for Landing Page |
 | `GET` / `POST` | `/api/events` | Bearer | List shifts (`venue_pin` admin-only; `members` shifts gated) / Publish event + auto PIN |
 | `DELETE` | `/api/events/<id>` | Admin | Delete an owned event (with confirmation guard in UI) |
-| `GET` | `/api/admin/members` | Admin | View joined agency crew members (full details) |
-| `POST` | `/api/crew/join-agency` | Crew | Join a catering agency using its invite code (`KERALA26`) |
-| `GET` | `/api/crew/agencies` | Crew | List joined agencies & privacy-safe teammates (names + roles only) |
+| `GET` | `/api/admin/members` | Admin | View joined/pending agency crew members (full details) |
+| `POST` | `/api/admin/members/<id>/review` | Admin | Approve or decline a pending agency join request |
+| `POST` | `/api/crew/join-agency` | Crew | Request to join a catering agency using its invite code (`KERALA26`) |
+| `GET` | `/api/crew/agencies` | Crew | List joined/pending agencies & privacy-safe teammates (names + roles only) |
+| `DELETE` | `/api/crew/agencies/<admin_id>` | Crew | Cancel a pending join request or leave an agency |
 | `GET` | `/api/events/<id>/roster` | Admin | Crew roster, attendance & payout status |
 | `POST` | `/api/bookings` | Crew | Atomic shift claim (`BEGIN IMMEDIATE`) |
 | `DELETE` | `/api/bookings/<id>` | Crew | Cancel unverified shift & free slot |
