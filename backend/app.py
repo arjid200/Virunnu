@@ -254,7 +254,7 @@ def public_stats():
                 COUNT(b.id) AS booked_count
             FROM events e
             LEFT JOIN bookings b ON b.event_id = e.id
-            WHERE e.status = 'open'
+            WHERE e.status = 'open' AND e.audience = 'public'
             GROUP BY e.id
             ORDER BY e.event_date ASC, e.id ASC
             LIMIT 3
@@ -293,7 +293,7 @@ def list_events():
                     e.id, e.admin_id, e.title, e.role_type, e.venue_name, e.city,
                     e.lat, e.lng, e.event_date, e.shift_start, e.shift_end,
                     e.slots_needed, e.pay_amount, e.dress_code, e.work_notes,
-                    e.venue_pin, e.status,
+                    e.audience, e.venue_pin, e.status,
                     u.name AS agency_name,
                     COUNT(b.id) AS booked_count
                 FROM events e
@@ -306,22 +306,28 @@ def list_events():
                 (user["id"],),
             ).fetchall()
         else:
-            # Never leak venue_pin to crew accounts
+            # Never leak venue_pin to crew accounts; restrict 'members' events to joined crew
             rows = conn.execute(
                 """
                 SELECT
                     e.id, e.admin_id, e.title, e.role_type, e.venue_name, e.city,
                     e.lat, e.lng, e.event_date, e.shift_start, e.shift_end,
                     e.slots_needed, e.pay_amount, e.dress_code, e.work_notes,
-                    e.status,
+                    e.audience, e.status,
                     u.name AS agency_name,
                     COUNT(b.id) AS booked_count
                 FROM events e
                 JOIN users u ON u.id = e.admin_id
                 LEFT JOIN bookings b ON b.event_id = e.id
+                WHERE e.audience = 'public'
+                   OR EXISTS (
+                       SELECT 1 FROM agency_memberships am
+                       WHERE am.admin_id = e.admin_id AND am.crew_id = ?
+                   )
                 GROUP BY e.id
                 ORDER BY e.event_date ASC, e.shift_start ASC
-                """
+                """,
+                (user["id"],),
             ).fetchall()
 
         booked_event_ids = set()
@@ -376,6 +382,9 @@ def create_event():
 
     dress_code = (data.get("dress_code") or "").strip() or "Black Formal & White Shirt"
     work_notes = (data.get("work_notes") or "").strip() or "Report 20 mins early · Meals provided"
+    audience = (data.get("audience") or "public").strip().lower()
+    if audience not in ("public", "members"):
+        return jsonify({"error": "Audience must be 'public' or 'members'."}), 400
 
     venue_pin = f"{random.randint(1000, 9999)}"
     conn = get_db_connection()
@@ -385,9 +394,9 @@ def create_event():
             INSERT INTO events (
                 admin_id, title, role_type, venue_name, city, lat, lng,
                 event_date, shift_start, shift_end, slots_needed, pay_amount,
-                dress_code, work_notes, venue_pin, status
+                dress_code, work_notes, audience, venue_pin, status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
             """,
             (
                 admin_id,
@@ -404,6 +413,7 @@ def create_event():
                 pay_amount,
                 dress_code,
                 work_notes,
+                audience,
                 venue_pin,
             ),
         )
@@ -432,6 +442,131 @@ def delete_event(event_id):
         conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
         conn.commit()
         return jsonify({"message": "Event deleted."}), 200
+    finally:
+        conn.close()
+
+
+@app.route("/api/admin/members", methods=["GET"])
+@require_auth("admin")
+def admin_team_members():
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT
+                u.id,
+                u.name,
+                u.phone,
+                u.upi_id,
+                am.joined_at,
+                (
+                    SELECT COUNT(*)
+                    FROM bookings b
+                    JOIN attendance a ON a.booking_id = b.id
+                    JOIN events e ON e.id = b.event_id
+                    WHERE b.crew_id = u.id AND e.admin_id = am.admin_id
+                ) AS shifts_completed,
+                (
+                    SELECT e.role_type
+                    FROM bookings b
+                    JOIN events e ON e.id = b.event_id
+                    WHERE b.crew_id = u.id AND e.admin_id = am.admin_id
+                    ORDER BY b.booked_at DESC
+                    LIMIT 1
+                ) AS latest_role
+            FROM agency_memberships am
+            JOIN users u ON u.id = am.crew_id
+            WHERE am.admin_id = ?
+            ORDER BY am.joined_at DESC
+            """,
+            (g.current_user["id"],),
+        ).fetchall()
+        return jsonify({"members": [dict(r) for r in rows]})
+    finally:
+        conn.close()
+
+
+@app.route("/api/crew/join-agency", methods=["POST"])
+@require_auth("crew")
+def crew_join_agency():
+    data = request.get_json(silent=True) or {}
+    code = (data.get("agency_code") or "").strip().upper()
+    if not code:
+        return jsonify({"error": "Agency Invite Code is required."}), 400
+
+    conn = get_db_connection()
+    try:
+        admin = conn.execute(
+            "SELECT id, name, agency_code FROM users WHERE role = 'admin' AND UPPER(agency_code) = ?",
+            (code,),
+        ).fetchone()
+        if not admin:
+            return jsonify({"error": f"No catering agency found with code '{code}'."}), 404
+
+        existing = conn.execute(
+            "SELECT id FROM agency_memberships WHERE crew_id = ? AND admin_id = ?",
+            (g.current_user["id"], admin["id"]),
+        ).fetchone()
+        if existing:
+            return jsonify({"error": f"You are already a member of {admin['name']}."}), 409
+
+        conn.execute(
+            "INSERT INTO agency_memberships (crew_id, admin_id) VALUES (?, ?)",
+            (g.current_user["id"], admin["id"]),
+        )
+        conn.commit()
+        return jsonify({"agency": dict(admin), "message": f"Joined {admin['name']}!"}), 201
+    finally:
+        conn.close()
+
+
+@app.route("/api/crew/agencies", methods=["GET"])
+@require_auth("crew")
+def crew_agencies():
+    conn = get_db_connection()
+    try:
+        agencies = conn.execute(
+            """
+            SELECT u.id AS admin_id, u.name AS agency_name, u.agency_code, am.joined_at
+            FROM agency_memberships am
+            JOIN users u ON u.id = am.admin_id
+            WHERE am.crew_id = ?
+            ORDER BY am.joined_at DESC
+            """,
+            (g.current_user["id"],),
+        ).fetchall()
+
+        result = []
+        for ag in agencies:
+            # Privacy-safe: expose ONLY teammate name and role (never phone or UPI ID)
+            teammates = conn.execute(
+                """
+                SELECT
+                    u.name,
+                    COALESCE(
+                        (
+                            SELECT e.role_type
+                            FROM bookings b
+                            JOIN events e ON e.id = b.event_id
+                            WHERE b.crew_id = u.id AND e.admin_id = am.admin_id
+                            ORDER BY b.booked_at DESC
+                            LIMIT 1
+                        ),
+                        'Event Crew'
+                    ) AS role_label
+                FROM agency_memberships am
+                JOIN users u ON u.id = am.crew_id
+                WHERE am.admin_id = ?
+                ORDER BY u.name ASC
+                """,
+                (ag["admin_id"],),
+            ).fetchall()
+
+            item = dict(ag)
+            item["teammates"] = [dict(t) for t in teammates]
+            result.append(item)
+
+        return jsonify({"agencies": result})
     finally:
         conn.close()
 
@@ -493,7 +628,8 @@ def create_booking():
         conn.execute("BEGIN IMMEDIATE")
 
         event = conn.execute(
-            "SELECT id, slots_needed, status FROM events WHERE id = ?", (event_id,)
+            "SELECT id, admin_id, audience, slots_needed, status FROM events WHERE id = ?",
+            (event_id,),
         ).fetchone()
         if not event:
             conn.rollback()
@@ -501,6 +637,14 @@ def create_booking():
         if event["status"] != "open":
             conn.rollback()
             return jsonify({"error": "Event is no longer open for booking."}), 400
+        if event["audience"] == "members":
+            member = conn.execute(
+                "SELECT id FROM agency_memberships WHERE admin_id = ? AND crew_id = ?",
+                (event["admin_id"], crew_id),
+            ).fetchone()
+            if not member:
+                conn.rollback()
+                return jsonify({"error": "This shift is for joined agency members only."}), 403
 
         existing = conn.execute(
             "SELECT id FROM bookings WHERE event_id = ? AND crew_id = ?",

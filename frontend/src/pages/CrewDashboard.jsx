@@ -11,6 +11,8 @@ import {
   MapPin,
   Search,
   Shirt,
+  UserPlus,
+  Users,
   Wallet,
   XCircle,
 } from "lucide-react";
@@ -21,6 +23,7 @@ const TABS = [
   { id: "available", label: "Available Shifts" },
   { id: "my-shifts", label: "My Shifts & Check-In" },
   { id: "payouts", label: "Payout History" },
+  { id: "agency", label: "My Agency & Team" },
 ];
 
 export function CrewDashboard({ user, token, onUnauthorized }) {
@@ -39,6 +42,9 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [claimingId, setClaimingId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
+  const [agencies, setAgencies] = useState([]);
+  const [inviteCode, setInviteCode] = useState("");
+  const [joiningAgency, setJoiningAgency] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
   // Venue Check-In State
@@ -53,18 +59,21 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
   );
 
   const loadData = useCallback(async () => {
-    const [evRes, dashRes] = await Promise.all([
+    const [evRes, dashRes, agRes] = await Promise.all([
       fetch(`/api/events`, { headers: authHeaders }),
       fetch(`/api/crew/${user.id}/dashboard`, { headers: authHeaders }),
+      fetch(`/api/crew/agencies`, { headers: authHeaders }),
     ]);
-    if (evRes.status === 401 || dashRes.status === 401) {
+    if (evRes.status === 401 || dashRes.status === 401 || agRes.status === 401) {
       onUnauthorized?.();
       return;
     }
     const evData = await evRes.json();
     const dashData = await dashRes.json();
+    const agData = await agRes.json();
     if (evRes.ok) setEvents(evData.events || []);
     if (dashRes.ok) setDashboard(dashData);
+    if (agRes.ok) setAgencies(agData.agencies || []);
   }, [user.id, authHeaders, onUnauthorized]);
 
   useEffect(() => {
@@ -146,6 +155,35 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
       setFeedback({ type: "success", text: "Shift cancelled and slot freed." });
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleJoinAgency = async (e) => {
+    e.preventDefault();
+    const code = inviteCode.trim();
+    if (!code) return;
+    setJoiningAgency(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const res = await fetch("/api/crew/join-agency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({ agency_code: code }),
+      });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: "error", text: data.error || "Could not join agency." });
+        return;
+      }
+      setInviteCode("");
+      await loadData();
+      setFeedback({ type: "success", text: data.message });
+    } finally {
+      setJoiningAgency(false);
     }
   };
 
@@ -387,9 +425,12 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", gap: "10px" }}>
                     <div>
-                      <span className="pill pill-gold" style={{ marginBottom: "6px" }}>
-                        {ev.role_type}
-                      </span>
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "6px" }}>
+                        <span className="pill pill-gold">{ev.role_type}</span>
+                        {ev.audience === "members" && (
+                          <span className="pill pill-leaf">Members Only</span>
+                        )}
+                      </div>
                       <h3 style={{ fontSize: "1.12rem" }}>{ev.title}</h3>
                     </div>
                     <div style={{ textAlign: "right" }}>
@@ -727,6 +768,107 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Tab 4: My Agency & Team */}
+      {activeTab === "agency" && (
+        <div style={{ display: "grid", gap: "18px" }}>
+          <form
+            onSubmit={handleJoinAgency}
+            className="card-tinted"
+            style={{
+              padding: "20px",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "flex-end",
+              justifyContent: "space-between",
+              gap: "14px",
+            }}
+          >
+            <div style={{ flex: "1 1 260px" }}>
+              <label className="field-label">Join a Catering Agency with Invite Code</label>
+              <input
+                className="input mono"
+                placeholder="Enter agency code (e.g. KERALA26)"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+              />
+            </div>
+            <motion.button
+              whileTap={{ scale: 0.98 }}
+              type="submit"
+              disabled={joiningAgency || !inviteCode.trim()}
+              className="btn btn-primary"
+            >
+              <UserPlus size={15} />
+              <span>{joiningAgency ? "Joining..." : "Join Agency Team"}</span>
+            </motion.button>
+          </form>
+
+          {agencies.length === 0 ? (
+            <div className="card" style={{ padding: "28px", textAlign: "center", color: "var(--ink-muted)" }}>
+              You haven&apos;t joined any catering agency team yet. Enter <span className="mono" style={{ fontWeight: 700 }}>KERALA26</span> above to join Malabar Royal Caterers!
+            </div>
+          ) : (
+            agencies.map((ag) => (
+              <div key={ag.admin_id} className="card crew-card-item" style={{ padding: "20px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "10px",
+                    marginBottom: "14px",
+                    paddingBottom: "12px",
+                    borderBottom: "1px solid var(--border-hairline)",
+                  }}
+                >
+                  <div>
+                    <span className="pill pill-leaf" style={{ marginBottom: "6px" }}>
+                      Verified Agency Member
+                    </span>
+                    <h3 style={{ fontSize: "1.18rem" }}>{ag.agency_name}</h3>
+                  </div>
+                  <span className="pill pill-gold mono">CODE: {ag.agency_code}</span>
+                </div>
+
+                <div
+                  style={{
+                    fontSize: "0.82rem",
+                    fontWeight: 600,
+                    color: "var(--ink-muted)",
+                    marginBottom: "10px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
+                >
+                  <Users size={14} color="var(--green-leaf)" />
+                  <span>Teammates ({ag.teammates.length}) · Names &amp; Roles Only</span>
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                  {ag.teammates.map((tm, idx) => (
+                    <div
+                      key={`${tm.name}-${idx}`}
+                      style={{
+                        padding: "8px 12px",
+                        borderRadius: "var(--radius-sm)",
+                        background: "var(--bg-kasavu)",
+                        border: "1px solid var(--border-hairline)",
+                        fontSize: "0.84rem",
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, color: "var(--ink-primary)" }}>{tm.name}</span>
+                      <span style={{ color: "var(--ink-muted)" }}> · {tm.role_label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       )}
 

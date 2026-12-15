@@ -45,6 +45,7 @@ def init_db():
                 pay_amount INTEGER NOT NULL CHECK(pay_amount > 0),
                 dress_code TEXT NOT NULL DEFAULT 'Black Formal & White Shirt',
                 work_notes TEXT NOT NULL DEFAULT 'Report 20 mins early · Meals provided',
+                audience TEXT NOT NULL DEFAULT 'public' CHECK(audience IN ('public', 'members')),
                 venue_pin TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'completed')),
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -79,13 +80,42 @@ def init_db():
                 paid_at TEXT,
                 FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS agency_memberships (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                crew_id INTEGER NOT NULL,
+                admin_id INTEGER NOT NULL,
+                joined_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE(crew_id, admin_id),
+                FOREIGN KEY (crew_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
+            );
             """
         )
         conn.commit()
         ensure_event_columns(conn)
         seed_demo_data(conn)
+        seed_agency_memberships(conn)
     finally:
         conn.close()
+
+
+def seed_agency_memberships(conn):
+    cnt = conn.execute("SELECT COUNT(*) AS cnt FROM agency_memberships").fetchone()["cnt"]
+    if cnt > 0:
+        return
+    admin = conn.execute("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").fetchone()
+    if not admin:
+        return
+    crew_rows = conn.execute(
+        "SELECT id FROM users WHERE role = 'crew' AND phone IN ('9847000003', '9847000004')"
+    ).fetchall()
+    for c in crew_rows:
+        conn.execute(
+            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id) VALUES (?, ?)",
+            (c["id"], admin["id"]),
+        )
+    conn.commit()
 
 
 def ensure_event_columns(conn):
@@ -100,6 +130,10 @@ def ensure_event_columns(conn):
     if "work_notes" not in cols:
         conn.execute(
             "ALTER TABLE events ADD COLUMN work_notes TEXT NOT NULL DEFAULT 'Report 20 mins early · Meals provided'"
+        )
+    if "audience" not in cols:
+        conn.execute(
+            "ALTER TABLE events ADD COLUMN audience TEXT NOT NULL DEFAULT 'public'"
         )
     # Backfill realistic Kerala dress codes/notes on existing seeded events if still default
     defaults = [
@@ -116,6 +150,24 @@ def ensure_event_columns(conn):
             WHERE title = ? AND dress_code = 'Black Formal & White Shirt'
             """,
             (dress, notes, title),
+        )
+    conn.commit()
+
+
+def seed_agency_memberships(conn):
+    cnt = conn.execute("SELECT COUNT(*) AS cnt FROM agency_memberships").fetchone()["cnt"]
+    if cnt > 0:
+        return
+    admin = conn.execute("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").fetchone()
+    if not admin:
+        return
+    crew_rows = conn.execute(
+        "SELECT id FROM users WHERE role = 'crew' AND phone IN ('9847000003', '9847000004')"
+    ).fetchall()
+    for c in crew_rows:
+        conn.execute(
+            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id) VALUES (?, ?)",
+            (c["id"], admin["id"]),
         )
     conn.commit()
 
@@ -287,6 +339,24 @@ def seed_demo_data(conn):
         (event_ids[1], crew_ids[3]),
     )
 
+    conn.commit()
+
+
+def seed_agency_memberships(conn):
+    cnt = conn.execute("SELECT COUNT(*) AS cnt FROM agency_memberships").fetchone()["cnt"]
+    if cnt > 0:
+        return
+    admin = conn.execute("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").fetchone()
+    if not admin:
+        return
+    crew_rows = conn.execute(
+        "SELECT id FROM users WHERE role = 'crew' AND phone IN ('9847000003', '9847000004')"
+    ).fetchall()
+    for c in crew_rows:
+        conn.execute(
+            "INSERT OR IGNORE INTO agency_memberships (crew_id, admin_id) VALUES (?, ?)",
+            (c["id"], admin["id"]),
+        )
     conn.commit()
 
 

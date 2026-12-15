@@ -20,6 +20,8 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
   const [events, setEvents] = useState([]);
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [roster, setRoster] = useState([]);
+  const [teamMembers, setTeamMembers] = useState([]);
+  const [showTeamPanel, setShowTeamPanel] = useState(false);
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -46,6 +48,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
     pay_amount: "900",
     dress_code: "Kasavu Mundu & White Shirt",
     work_notes: "Report 20 mins early · Meals provided",
+    audience: "public",
   });
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState("");
@@ -57,14 +60,21 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
 
   const fetchEvents = useCallback(async () => {
     try {
-      const res = await fetch("/api/events", { headers: authHeaders });
-      if (res.status === 401) {
+      const [evRes, memRes] = await Promise.all([
+        fetch("/api/events", { headers: authHeaders }),
+        fetch("/api/admin/members", { headers: authHeaders }),
+      ]);
+      if (evRes.status === 401 || memRes.status === 401) {
         onUnauthorized?.();
         return;
       }
-      const data = await res.json();
+      const data = await evRes.json();
+      const memData = await memRes.json();
       const list = data.events || [];
       setEvents(list);
+      if (memRes.ok) {
+        setTeamMembers(memData.members || []);
+      }
       if (list.length > 0) {
         setSelectedEventId((prev) => prev || list[0].id);
       }
@@ -277,15 +287,104 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
           </span>
           <h1 style={{ fontSize: "1.75rem" }}>{user.name}</h1>
         </div>
-        <motion.button
-          whileTap={{ scale: 0.98 }}
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setDrawerOpen(true)}
-        >
-          <Plus size={16} /> Post New Catering Event
-        </motion.button>
+        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+          <motion.button
+            whileTap={{ scale: 0.98 }}
+            type="button"
+            className={`btn ${showTeamPanel ? "btn-gold" : "btn-secondary"}`}
+            onClick={() => setShowTeamPanel((prev) => !prev)}
+          >
+            <Users size={16} /> Agency Team ({teamMembers.length})
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.98 }}
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setDrawerOpen(true)}
+          >
+            <Plus size={16} /> Post New Catering Event
+          </motion.button>
+        </div>
       </div>
+
+      {/* Collapsible Agency Team Members Panel */}
+      <AnimatePresence>
+        {showTeamPanel && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="card"
+            style={{ marginBottom: "22px", overflow: "hidden" }}
+          >
+            <div
+              style={{
+                padding: "16px 20px",
+                borderBottom: "1px solid var(--border-hairline)",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "10px",
+              }}
+            >
+              <div>
+                <div className="mono" style={{ fontSize: "0.72rem", color: "var(--gold-kasavu)", fontWeight: 700 }}>
+                  INVITE CODE: {user.agency_code || "KERALA26"}
+                </div>
+                <h2 style={{ fontSize: "1.1rem" }}>
+                  Joined Agency Team Members ({teamMembers.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowTeamPanel(false)}
+              >
+                Hide Team
+              </button>
+            </div>
+            <div className="editorial-table-wrap">
+              <table className="editorial-table">
+                <thead>
+                  <tr>
+                    <th>Crew Member</th>
+                    <th>Phone</th>
+                    <th>UPI ID</th>
+                    <th>Primary Role</th>
+                    <th>Verified Shifts</th>
+                    <th>Joined</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {teamMembers.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: "center", padding: "24px", color: "var(--ink-muted)" }}>
+                        No crew members have joined with code {user.agency_code || "KERALA26"} yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    teamMembers.map((m) => (
+                      <tr key={m.id}>
+                        <td style={{ fontWeight: 600 }}>{m.name}</td>
+                        <td className="mono">{m.phone}</td>
+                        <td className="mono">{m.upi_id || "-"}</td>
+                        <td>
+                          <span className="pill pill-leaf">{m.latest_role || "Event Crew"}</span>
+                        </td>
+                        <td className="mono">{m.shifts_completed}</td>
+                        <td className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
+                          {m.joined_at}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {statusBanner && (
         <div
@@ -412,7 +511,14 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: "0.98rem" }}>{ev.title}</div>
+                      <div style={{ fontWeight: 700, fontSize: "0.98rem" }}>
+                        {ev.title}{" "}
+                        {ev.audience === "members" && (
+                          <span className="pill pill-leaf" style={{ fontSize: "0.68rem", marginLeft: "4px" }}>
+                            Members Only
+                          </span>
+                        )}
+                      </div>
                       <div style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
                         {ev.role_type} · ₹{ev.pay_amount}/shift
                       </div>
@@ -838,6 +944,20 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                     value={form.work_notes}
                     onChange={(e) => setForm({ ...form, work_notes: e.target.value })}
                   />
+                </div>
+
+                <div>
+                  <label className="field-label">Shift Visibility</label>
+                  <select
+                    className="input"
+                    value={form.audience}
+                    onChange={(e) => setForm({ ...form, audience: e.target.value })}
+                  >
+                    <option value="public">Public (All Kerala Crew)</option>
+                    <option value="members">
+                      Agency Members Only ({user.agency_code || "KERALA26"})
+                    </option>
+                  </select>
                 </div>
 
                 {formError && (
