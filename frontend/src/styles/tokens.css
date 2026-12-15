@@ -382,3 +382,82 @@ select {
 .nilavilakku-float {
   animation: floatSlow 9s ease-in-out infinite;
 }
+
+@keyframes flameFlicker {
+  0%, 100% {
+    transform: scale(1) translateY(0px);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.08) translateY(-2px);
+    opacity: 1;
+  }
+}
+
+.nilavilakku-flame {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: flameFlicker 2.6s ease-in-out infinite;
+}
+
+.kasavu-zari-edge {
+  height: 5px;
+  width: 100%;
+  background: linear-gradient(
+    to bottom,
+    #C69320 0px,
+    #C69320 1.5px,
+    transparent 1.5px,
+    transparent 3.5px,
+    #143D29 3.5px,
+    #143D29 5px
+  );
+  opacity: 0.75;
+}
+
+@keyframes marqueeSlide {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.hubs-marquee-wrap {
+  overflow: hidden;
+  width: 100%;
+}
+
+.hubs-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marqueeSlide 26s linear infinite;
+}
+
+.hubs-marquee-wrap:hover .hubs-marquee-track {
+  animation-play-state: paused;
+}
+
+.glow-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.glow-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(198, 147, 32, 0.14),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+}
+
+.glow-card:hover::before {
+  opacity: 1;
+}

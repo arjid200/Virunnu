@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { animate, stagger } from "animejs";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
   Calendar,
@@ -15,6 +15,8 @@ import {
 import { useAnimeScope } from "../hooks/useAnimeScope";
 import { KasavuDivider } from "../components/KasavuDivider";
 import { AnimatedCounter } from "../components/AnimatedCounter";
+import { SadhyaLeafExplorer } from "../components/SadhyaLeafExplorer";
+import { InteractivePinDemo } from "../components/InteractivePinDemo";
 
 const KERALA_HUBS = [
   "KOCHI",
@@ -25,6 +27,19 @@ const KERALA_HUBS = [
   "THIRUVANANTHAPURAM",
 ];
 
+const ACTIVITY_FEED = [
+  "Meera M. verified PIN 4829 · Bolgatty Palace",
+  "Fathima R. settled ₹900 via UPI4098127731",
+  "Basil V. claimed Royal Nikah Banquet · Thrissur",
+  "Malabar Royal Caterers opened 8 Gala Crew slots",
+];
+
+function handleGlowMove(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+  e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+}
+
 export function LandingPage({ onOpenAuth }) {
   const [stats, setStats] = useState({
     total_events: 4,
@@ -33,6 +48,7 @@ export function LandingPage({ onOpenAuth }) {
     registered_crew: 4,
     featured_shifts: [],
   });
+  const [activityIdx, setActivityIdx] = useState(0);
 
   useEffect(() => {
     fetch("/api/public-stats")
@@ -45,7 +61,22 @@ export function LandingPage({ onOpenAuth }) {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setActivityIdx((prev) => (prev + 1) % ACTIVITY_FEED.length);
+    }, 3400);
+    return () => clearInterval(timer);
+  }, []);
+
   const heroRef = useAnimeScope(() => {
+    animate(".hero-mask-line", {
+      y: ["105%", "0%"],
+      opacity: [0, 1],
+      duration: 620,
+      delay: stagger(90),
+      ease: "outExpo",
+    });
+
     animate(".hero-reveal", {
       opacity: [0, 1],
       y: [22, 0],
@@ -75,7 +106,7 @@ export function LandingPage({ onOpenAuth }) {
           visible.forEach((el) => observer.unobserve(el));
         }
       },
-      { threshold: 0.15 }
+      { threshold: 0.12 }
     );
 
     scrollCards.forEach((el) => observer.observe(el));
@@ -83,14 +114,17 @@ export function LandingPage({ onOpenAuth }) {
 
   return (
     <div ref={heroRef}>
+      {/* Woven Kasavu Zari Top Edge */}
+      <div className="kasavu-zari-edge" aria-hidden="true" />
+
       {/* Hero Section */}
       <section
         style={{
           position: "relative",
           overflow: "hidden",
-          padding: "52px 0 44px",
+          padding: "48px 0 44px",
           background:
-            "radial-gradient(circle at 82% 28%, rgba(198, 147, 32, 0.12) 0%, rgba(250, 247, 240, 0) 52%)",
+            "radial-gradient(circle at 82% 28%, rgba(198, 147, 32, 0.13) 0%, rgba(250, 247, 240, 0) 54%)",
         }}
       >
         {/* Subtle Nilavilakku / Banana Leaf Line Motif */}
@@ -105,13 +139,16 @@ export function LandingPage({ onOpenAuth }) {
             top: "-20px",
             width: "520px",
             height: "520px",
-            opacity: 0.08,
+            opacity: 0.09,
             pointerEvents: "none",
           }}
         >
           <path
+            className="nilavilakku-flame"
             d="M250 36 C270 74, 270 106, 250 132 C230 106, 230 74, 250 36 Z"
             stroke="#C69320"
+            fill="#C69320"
+            fillOpacity="0.35"
             strokeWidth="2.8"
           />
           <path
@@ -140,7 +177,7 @@ export function LandingPage({ onOpenAuth }) {
           >
             {/* Left Column: High-Impact Editorial Copy */}
             <div>
-              <div className="hero-reveal" style={{ marginBottom: "16px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div className="hero-reveal" style={{ marginBottom: "14px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                 <span className="pill pill-gold" style={{ fontSize: "0.78rem", padding: "5px 12px" }}>
                   <span className="ml-script">വിരുന്ന്</span> · Kerala Banquet Operations
                 </span>
@@ -149,25 +186,50 @@ export function LandingPage({ onOpenAuth }) {
                 </span>
               </div>
 
+              {/* Rotating Live Dispatch Activity Pill */}
+              <div className="hero-reveal" style={{ marginBottom: "18px", minHeight: "30px" }}>
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activityIdx}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.25 }}
+                    className="pill pill-leaf"
+                    style={{ fontSize: "0.76rem", gap: "8px" }}
+                  >
+                    <span className="radar-dot" style={{ width: "7px", height: "7px" }} />
+                    <span>{ACTIVITY_FEED[activityIdx]}</span>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+
+              {/* Staggered Typographic Mask Reveal Headline */}
               <h1
-                className="hero-reveal"
                 style={{
-                  fontSize: "clamp(2.4rem, 4.8vw, 3.65rem)",
-                  lineHeight: 1.04,
+                  fontSize: "clamp(2.35rem, 4.7vw, 3.6rem)",
+                  lineHeight: 1.06,
                   marginBottom: "20px",
                   fontWeight: 800,
                 }}
               >
-                Kerala&apos;s Catering Workforce,{" "}
-                <span
-                  style={{
-                    color: "var(--green-leaf)",
-                    display: "inline-block",
-                    borderBottom: "3px solid var(--gold-kasavu)",
-                    paddingBottom: "2px",
-                  }}
-                >
-                  Verified at the Venue.
+                <span style={{ display: "block", overflow: "hidden" }}>
+                  <span className="hero-mask-line" style={{ display: "block" }}>
+                    Kerala&apos;s Catering Workforce,
+                  </span>
+                </span>
+                <span style={{ display: "block", overflow: "hidden" }}>
+                  <span
+                    className="hero-mask-line"
+                    style={{
+                      display: "inline-block",
+                      color: "var(--green-leaf)",
+                      borderBottom: "3px solid var(--gold-kasavu)",
+                      paddingBottom: "2px",
+                    }}
+                  >
+                    Verified at the Venue.
+                  </span>
                 </span>
               </h1>
 
@@ -311,7 +373,7 @@ export function LandingPage({ onOpenAuth }) {
                 </div>
 
                 <div style={{ display: "grid", gap: "12px" }}>
-                  {stats.featured_shifts.map((shift) => {
+                  {stats.featured_shifts.map((shift, idx) => {
                     const pct = Math.min(
                       100,
                       Math.round((shift.booked_count / shift.slots_needed) * 100)
@@ -406,13 +468,18 @@ export function LandingPage({ onOpenAuth }) {
                             overflow: "hidden",
                           }}
                         >
-                          <div
+                          <motion.div
+                            initial={{ width: "0%" }}
+                            animate={{ width: `${Math.max(8, pct)}%` }}
+                            transition={{
+                              duration: 0.75,
+                              delay: 0.25 + idx * 0.12,
+                              ease: [0.22, 1, 0.36, 1],
+                            }}
                             style={{
-                              width: `${Math.max(8, pct)}%`,
                               height: "100%",
                               background: "#C69320",
                               borderRadius: "999px",
-                              transition: "width 380ms cubic-bezier(0.22, 1, 0.36, 1)",
                             }}
                           />
                         </div>
@@ -450,36 +517,37 @@ export function LandingPage({ onOpenAuth }) {
         </div>
       </section>
 
-      {/* Kerala Hubs Ticker Strip */}
+      {/* Seamless Kerala Hubs Marquee */}
       <div
+        className="hubs-marquee-wrap"
         style={{
           borderTop: "1px solid var(--border-hairline)",
           borderBottom: "1px solid var(--border-hairline)",
           background: "var(--surface-tinted)",
           padding: "12px 0",
-          overflowX: "auto",
         }}
       >
         <div
-          className="container mono"
+          className="hubs-marquee-track mono"
           style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "18px",
             fontSize: "0.76rem",
             fontWeight: 700,
             letterSpacing: "0.1em",
             color: "var(--green-leaf)",
-            whiteSpace: "nowrap",
           }}
         >
-          {KERALA_HUBS.map((city, idx) => (
-            <span key={city} style={{ display: "inline-flex", alignItems: "center", gap: "18px" }}>
+          {[...KERALA_HUBS, ...KERALA_HUBS].map((city, idx) => (
+            <span
+              key={`${city}-${idx}`}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "22px",
+                paddingRight: "22px",
+              }}
+            >
               <span>{city}</span>
-              {idx < KERALA_HUBS.length - 1 && (
-                <span style={{ color: "var(--gold-kasavu)" }}>◆</span>
-              )}
+              <span style={{ color: "var(--gold-kasavu)" }}>◆</span>
             </span>
           ))}
         </div>
@@ -489,9 +557,9 @@ export function LandingPage({ onOpenAuth }) {
         <KasavuDivider />
       </div>
 
-      {/* 3-Step Workflow Grid */}
+      {/* 3-Step Workflow Grid + Interactive PIN Demo */}
       <section id="how-it-works" style={{ padding: "18px 0 40px" }}>
-        <div className="container">
+        <div className="container" style={{ display: "grid", gap: "24px" }}>
           <div
             style={{
               display: "flex",
@@ -499,7 +567,6 @@ export function LandingPage({ onOpenAuth }) {
               justifyContent: "space-between",
               alignItems: "flex-end",
               gap: "16px",
-              marginBottom: "24px",
             }}
           >
             <div>
@@ -525,7 +592,7 @@ export function LandingPage({ onOpenAuth }) {
               {
                 num: "01",
                 title: "Agency Posts Banquet Shift",
-                desc: "Set required headcount, Sadhya or buffet role, venue, shift hours, pay rate in ₹, and auto-generate a 4-digit Venue PIN.",
+                desc: "Set required headcount, Sadhya or buffet role, dress code, shift hours, pay rate in ₹, and auto-generate a 4-digit Venue PIN.",
                 icon: Calendar,
               },
               {
@@ -547,7 +614,8 @@ export function LandingPage({ onOpenAuth }) {
                   key={step.num}
                   whileHover={{ y: -4, borderColor: "#C69320" }}
                   transition={{ duration: 0.2 }}
-                  className="card scroll-card"
+                  onMouseMove={handleGlowMove}
+                  className="card scroll-card glow-card"
                   style={{
                     padding: "24px",
                     display: "flex",
@@ -587,6 +655,16 @@ export function LandingPage({ onOpenAuth }) {
               );
             })}
           </div>
+
+          {/* Interactive Try Venue PIN Widget */}
+          <InteractivePinDemo />
+        </div>
+      </section>
+
+      {/* Interactive Sadhya Leaf Explorer & Kerala Corridor Mini-Map */}
+      <section style={{ padding: "12px 0 32px" }}>
+        <div className="container">
+          <SadhyaLeafExplorer />
         </div>
       </section>
 
@@ -622,7 +700,7 @@ export function LandingPage({ onOpenAuth }) {
                 {[
                   "Live headcount meters & 4-digit Venue PIN per event",
                   "PIN-verified attendance roster with worker UPI IDs",
-                  "1-click UPI reference settlement & CSV wage export",
+                  "1-click Demo Pay, Pay All Pending & CSV wage export",
                 ].map((item) => (
                   <li key={item} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                     <CheckCircle2 size={16} color="#C69320" />
@@ -641,7 +719,8 @@ export function LandingPage({ onOpenAuth }) {
 
             <motion.div
               whileHover={{ y: -3, borderColor: "#C69320" }}
-              className="card scroll-card"
+              onMouseMove={handleGlowMove}
+              className="card scroll-card glow-card"
               style={{ padding: "30px" }}
             >
               <span className="pill pill-leaf" style={{ marginBottom: "12px" }}>
@@ -663,7 +742,7 @@ export function LandingPage({ onOpenAuth }) {
               >
                 {[
                   "Browse Kochi, Thrissur & Ernakulam shifts with upfront ₹ pay",
-                  "1-tap shift claim + Google Maps venue directions",
+                  "Dress code & reporting notes shown clearly before claiming",
                   "Check in at the venue gate with a 4-digit PIN",
                 ].map((item) => (
                   <li key={item} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
