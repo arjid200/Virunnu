@@ -20,6 +20,7 @@
 | Capability | How It Works |
 | :--- | :--- |
 | **Signed Auth & RBAC** | `itsdangerous` HMAC-signed bearer tokens (`7-day` TTL), strict `@require_auth("admin" \| "crew")` decorators, IDOR ownership checks, and `venue_pin` redaction from crew/public endpoints. |
+| **Agency Invite Codes & Team Roster** | Crew join catering agencies with codes like `KERALA26` (`POST /api/crew/join-agency`), view **teammate names & roles only** (no phone/UPI exposure), and unlock **Members Only** shifts. |
 | **Concurrency-Safe Shift Claiming & Cancel** | `POST /api/bookings` executes inside SQLite `BEGIN IMMEDIATE` so simultaneous crew requests can never exceed `slots_needed`; workers can cancel unverified shifts (`DELETE /api/bookings/<id>`) to free slots. |
 | **4-Digit Venue PIN Gate** | Crew verify arrival at the banquet hall using the event's auto-generated **4-digit Venue PIN** with a 4-box keypad and radar pulse feedback. |
 | **Dress Code & Work Notes** | Admins attach **Dress Code** (e.g., *Kasavu Mundu & White Shirt*) and reporting notes to every event, surfaced directly on Crew shift cards. |
@@ -59,7 +60,7 @@ Virunnu/
     └── src/
         ├── styles/tokens.css
         ├── hooks/useAnimeScope.js
-        ├── components/     # Navbar (with mobile drawer), KasavuDivider, AuthModal, AnimatedCounter
+        ├── components/     # Navbar (mobile drawer), KasavuDivider, SadhyaLeafExplorer, InteractivePinDemo, AuthModal, AnimatedCounter
         ├── pages/          # LandingPage, AdminDashboard, CrewDashboard
         └── App.jsx
 ```
@@ -94,7 +95,7 @@ Pre-seeded automatically on first run (also available via **1-Click Demo Fill** 
 
 | Role | Account | Phone | Password | Details |
 | :--- | :--- | :--- | :--- | :--- |
-| **Catering Admin** | Malabar Royal Caterers (Admin) | `9847000001` | `password123` | Agency Code: `KERALA26` |
+| **Catering Admin** | Malabar Royal Caterers | `9847000001` | `password123` | Agency Code: `KERALA26` |
 | **Event Crew** | Arjun Nair | `9847000002` | `password123` | UPI: `arjun.nair@okaxis` |
 
 > **Today's Demo Venue PIN:** `4829` (*Grand Onam & Wedding Sadhya*, Bolgatty Palace Convention Centre, Kochi).
@@ -108,7 +109,11 @@ Pre-seeded automatically on first run (also available via **1-Click Demo Fill** 
 | `POST` | `/api/register` · `/api/login` | Public | Account creation & signed token login |
 | `GET` | `/api/me` | Bearer | Verify current session & user profile |
 | `GET` | `/api/public-stats` | Public | Live banquet counts & featured shifts for Landing Page |
-| `GET` / `POST` | `/api/events` | Bearer | List shifts (`venue_pin` admin-only) / Publish event + auto PIN |
+| `GET` / `POST` | `/api/events` | Bearer | List shifts (`venue_pin` admin-only; `members` shifts gated) / Publish event + auto PIN |
+| `DELETE` | `/api/events/<id>` | Admin | Delete an owned event (with confirmation guard in UI) |
+| `GET` | `/api/admin/members` | Admin | View joined agency crew members (full details) |
+| `POST` | `/api/crew/join-agency` | Crew | Join a catering agency using its invite code (`KERALA26`) |
+| `GET` | `/api/crew/agencies` | Crew | List joined agencies & privacy-safe teammates (names + roles only) |
 | `GET` | `/api/events/<id>/roster` | Admin | Crew roster, attendance & payout status |
 | `POST` | `/api/bookings` | Crew | Atomic shift claim (`BEGIN IMMEDIATE`) |
 | `DELETE` | `/api/bookings/<id>` | Crew | Cancel unverified shift & free slot |

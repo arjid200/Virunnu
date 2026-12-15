@@ -151,6 +151,9 @@ def ensure_event_columns(conn):
             """,
             (dress, notes, title),
         )
+    conn.execute(
+        "UPDATE users SET name = 'Malabar Royal Caterers' WHERE name = 'Malabar Royal Caterers (Admin)'"
+    )
     conn.commit()
 
 
@@ -185,7 +188,7 @@ def seed_demo_data(conn):
         INSERT INTO users (name, phone, password_hash, role, agency_code, upi_id)
         VALUES (?, ?, ?, ?, ?, ?)
         """,
-        ("Malabar Royal Caterers (Admin)", "9847000001", pw_hash, "admin", "KERALA26", None),
+        ("Malabar Royal Caterers", "9847000001", pw_hash, "admin", "KERALA26", None),
     )
     admin_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
