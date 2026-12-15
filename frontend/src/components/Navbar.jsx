@@ -12,6 +12,39 @@ export function Navbar({ user, token, onOpenAuth, onOpenProfile, onLogout }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const [dismissedKeys, setDismissedKeys] = useState(() => {
+    try {
+      const raw = localStorage.getItem("virunnu_dismissed_notifs");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const notifKey = (n) => `${user?.id || "anon"}:${n.id}:${n.title}`;
+  const unreadNotifications = notifications.filter(
+    (n) => !dismissedKeys.includes(notifKey(n))
+  );
+
+  const dismissNotification = (n) => {
+    const key = notifKey(n);
+    setDismissedKeys((prev) => {
+      if (prev.includes(key)) return prev;
+      const next = [...prev.slice(-30), key];
+      localStorage.setItem("virunnu_dismissed_notifs", JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const clearAllNotifications = () => {
+    const keys = notifications.map(notifKey);
+    setDismissedKeys((prev) => {
+      const next = Array.from(new Set([...prev, ...keys])).slice(-40);
+      localStorage.setItem("virunnu_dismissed_notifs", JSON.stringify(next));
+      return next;
+    });
+    setNotifOpen(false);
+  };
 
   const fetchNotifications = useCallback(async () => {
     if (!user || !token) {
@@ -129,7 +162,7 @@ export function Navbar({ user, token, onOpenAuth, onOpenProfile, onLogout }) {
                 }}
               >
                 <Bell size={15} />
-                {notifications.length > 0 && (
+                {unreadNotifications.length > 0 && (
                   <span
                     className="mono"
                     style={{
@@ -149,7 +182,7 @@ export function Navbar({ user, token, onOpenAuth, onOpenProfile, onLogout }) {
                       padding: "0 4px",
                     }}
                   >
-                    {notifications.length}
+                    {unreadNotifications.length}
                   </span>
                 )}
               </motion.button>
@@ -228,25 +261,46 @@ export function Navbar({ user, token, onOpenAuth, onOpenProfile, onLogout }) {
                   <span className="mono" style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--gold-kasavu)" }}>
                     LIVE ALERTS
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setNotifOpen(false)}
-                    style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink-muted)" }}
-                  >
-                    <X size={14} />
-                  </button>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    {unreadNotifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearAllNotifications}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          cursor: "pointer",
+                          fontSize: "0.72rem",
+                          fontWeight: 600,
+                          color: "var(--green-leaf)",
+                        }}
+                      >
+                        Clear all
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      style={{ background: "none", border: "none", cursor: "pointer", color: "var(--ink-muted)" }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
                 </div>
-                {notifications.length === 0 ? (
+                {unreadNotifications.length === 0 ? (
                   <div style={{ fontSize: "0.82rem", color: "var(--ink-muted)", padding: "8px 0" }}>
-                    All caught up — no pending alerts.
+                    All caught up — no unread alerts.
                   </div>
                 ) : (
                   <div style={{ display: "grid", gap: "8px" }}>
-                    {notifications.map((n) => (
+                    {unreadNotifications.map((n) => (
                       <button
                         key={n.id}
                         type="button"
-                        onClick={() => closeAnd(() => navigate(n.target))}
+                        onClick={() => {
+                          dismissNotification(n);
+                          closeAnd(() => navigate(n.target));
+                        }}
                         style={{
                           textAlign: "left",
                           padding: "9px 10px",
