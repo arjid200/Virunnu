@@ -9,7 +9,7 @@ const BANQUET_ROLES = [
     malayalam: "സദ്യ വിളമ്പുകാർ",
     pay: "₹900 / shift",
     dress: "Kasavu Mundu & White Shirt",
-    zone: { cx: 145, cy: 118, label: "Elayila Front Row" },
+    zone: { cx: 170, cy: 82, label: "Elayila Front Row" },
     desc: "Coordinated 24-course Sadhya service, parippu, ghee, and sambar rounds on traditional banana leaf.",
   },
   {
@@ -18,7 +18,7 @@ const BANQUET_ROLES = [
     malayalam: "പായസം & ബഫെ",
     pay: "₹850 / shift",
     dress: "Black Trousers & White Shirt",
-    zone: { cx: 245, cy: 96, label: "Payasam & Counter Bay" },
+    zone: { cx: 268, cy: 76, label: "Payasam & Counter Bay" },
     desc: "Ada Pradhaman, Palada service, welcome drink trays, and VIP table hospitality.",
   },
   {
@@ -27,7 +27,7 @@ const BANQUET_ROLES = [
     malayalam: "ലൈവ് കൗണ്ടർ",
     pay: "₹950 / shift",
     dress: "All-Black Hospitality Formal",
-    zone: { cx: 330, cy: 132, label: "Gala Live Station" },
+    zone: { cx: 342, cy: 112, label: "Gala Live Station" },
     desc: "Appam, dosa, and grill live stations for corporate galas and Nikah evening banquets.",
   },
   {
@@ -36,7 +36,7 @@ const BANQUET_ROLES = [
     malayalam: "അടുക്കള സഹായി",
     pay: "₹750 / shift",
     dress: "White Mundu & Clean Tee",
-    zone: { cx: 195, cy: 162, label: "Prep & Refill Line" },
+    zone: { cx: 215, cy: 146, label: "Prep & Refill Line" },
     desc: "Chopping, vessel staging, leaf laying, and fast kitchen-to-hall refill support.",
   },
 ];
@@ -102,32 +102,56 @@ export function SadhyaLeafExplorer() {
           }}
         >
           <svg viewBox="0 0 440 220" fill="none" style={{ width: "100%", height: "auto", display: "block" }}>
-            {/* Banana Leaf Silhouette */}
+            {/* Banana Leaf Stem / Petiole (Left) */}
             <path
-              d="M36 135 C52 54, 150 24, 396 48 C382 146, 286 196, 36 135 Z"
-              fill="#143D29"
-              fillOpacity="0.94"
-              stroke="#C69320"
-              strokeWidth="2"
-            />
-            {/* Central Midrib */}
-            <path
-              d="M44 134 Q215 104 388 52"
-              stroke="#C69320"
-              strokeOpacity="0.7"
-              strokeWidth="2"
+              d="M14 118 Q42 115 68 112"
+              stroke="#143D29"
+              strokeWidth="7"
               strokeLinecap="round"
             />
-            {/* Subtle Leaf Veins */}
-            {[105, 165, 225, 285, 335].map((vx) => (
-              <path
-                key={vx}
-                d={`M${vx} 112 L${vx - 24} 58 M${vx} 114 L${vx - 16} 162`}
-                stroke="#FAF7F0"
-                strokeOpacity="0.14"
-                strokeWidth="1.2"
-              />
+            <path
+              d="M14 118 Q42 115 68 112"
+              stroke="#C69320"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+
+            {/* Upper Half of Sadhya Banana Leaf (Darker Pachila Green) */}
+            <path
+              d="M66 112 C74 62, 128 38, 224 38 C306 38, 376 58, 420 106 C320 108, 175 110, 66 112 Z"
+              fill="#143D29"
+            />
+
+            {/* Lower Half of Sadhya Banana Leaf (Lighter Sunlit Leaf Green) */}
+            <path
+              d="M66 112 C175 110, 320 108, 420 106 C380 156, 312 184, 226 184 C132 184, 76 160, 66 112 Z"
+              fill="#1D5439"
+            />
+
+            {/* Outer Leaf Edge Outline + Subtle Natural Leaf Notch */}
+            <path
+              d="M66 112 C74 62, 128 38, 224 38 C264 38, 298 43, 326 51 L322 66 L334 54 C374 67, 402 85, 420 106 C380 156, 312 184, 226 184 C132 184, 76 160, 66 112 Z"
+              stroke="#C69320"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+
+            {/* Parallel Lateral Veins (Characteristic Banana Leaf Ribbing) */}
+            {[98, 124, 150, 176, 202, 228, 254, 280, 306, 332, 358, 384].map((vx) => (
+              <g key={vx} stroke="#FAF7F0" strokeOpacity="0.16" strokeWidth="1.15" strokeLinecap="round">
+                <path d={`M${vx} 110 Q${vx + 8} 76 ${vx + 16} 46`} />
+                <path d={`M${vx} 111 Q${vx + 8} 145 ${vx + 16} 174`} />
+              </g>
             ))}
+
+            {/* Central Midrib Spine */}
+            <path
+              d="M64 112 Q240 109 418 106"
+              stroke="#E8C364"
+              strokeOpacity="0.88"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
 
             {/* Role Hotspots on Leaf */}
             {BANQUET_ROLES.map((r) => {
@@ -144,7 +168,7 @@ export function SadhyaLeafExplorer() {
                       cy={r.zone.cy}
                       r="20"
                       fill="#C69320"
-                      fillOpacity="0.24"
+                      fillOpacity="0.28"
                     />
                   )}
                   <circle
@@ -153,7 +177,7 @@ export function SadhyaLeafExplorer() {
                     r={isSelected ? "9" : "6"}
                     fill={isSelected ? "#C69320" : "#FAF7F0"}
                     stroke="#143D29"
-                    strokeWidth="2"
+                    strokeWidth="2.2"
                   />
                 </g>
               );
