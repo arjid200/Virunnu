@@ -118,6 +118,7 @@ Pre-seeded automatically on first run (also available via **1-Click Demo Fill** 
 | `GET` | `/api/crew/agencies` | Crew | List joined/pending agencies & privacy-safe teammates (names + roles only) |
 | `DELETE` | `/api/crew/agencies/<admin_id>` | Crew | Cancel a pending join request or leave an agency |
 | `GET` | `/api/events/<id>/roster` | Admin | Crew roster, attendance & payout status |
+| `DELETE` | `/api/events/<id>/bookings/<booking_id>` | Admin | Remove unverified crew from an event roster & free slot |
 | `POST` | `/api/bookings` | Crew | Atomic shift claim (`BEGIN IMMEDIATE`) |
 | `DELETE` | `/api/bookings/<id>` | Crew | Cancel unverified shift & free slot |
 | `GET` | `/api/crew/<id>/dashboard` | Crew | Crew wallet summary & shift history (IDOR-protected) |

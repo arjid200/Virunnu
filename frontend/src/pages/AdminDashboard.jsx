@@ -27,6 +27,8 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
   const [showTeamPanel, setShowTeamPanel] = useState(false);
   const [reviewingMemberId, setReviewingMemberId] = useState(null);
   const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState(null);
+  const [confirmRemoveBookingId, setConfirmRemoveBookingId] = useState(null);
+  const [removingBookingId, setRemovingBookingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -408,6 +410,31 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
       }
     } finally {
       setReviewingMemberId(null);
+    }
+  };
+
+  const handleRemoveFromRoster = async (bookingId, crewName) => {
+    if (!selectedEventId) return;
+    setRemovingBookingId(bookingId);
+    try {
+      const res = await fetch(
+        `/api/events/${selectedEventId}/bookings/${bookingId}`,
+        { method: "DELETE", headers: authHeaders }
+      );
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusBanner(data.error || "Could not remove crew member.");
+        return;
+      }
+      setConfirmRemoveBookingId(null);
+      await Promise.all([fetchEvents(), fetchRoster(selectedEventId)]);
+      setStatusBanner(`Removed ${crewName} from event roster and freed their slot.`);
+    } finally {
+      setRemovingBookingId(null);
     }
   };
 
@@ -988,9 +1015,45 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                       </td>
                       <td>
                         {!row.payout_id ? (
-                          <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
-                            Check-in required
-                          </span>
+                          confirmRemoveBookingId === row.booking_id ? (
+                            <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                disabled={removingBookingId === row.booking_id}
+                                onClick={() => handleRemoveFromRoster(row.booking_id, row.crew_name)}
+                                className="btn btn-sm"
+                                style={{ background: "var(--spice-terracotta)", color: "#FFFFFF" }}
+                              >
+                                {removingBookingId === row.booking_id ? "..." : "Confirm Remove"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveBookingId(null)}
+                                className="btn btn-secondary btn-sm"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                              <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+                                Check-in required
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveBookingId(row.booking_id)}
+                                className="btn btn-secondary btn-sm"
+                                style={{
+                                  padding: "3px 9px",
+                                  fontSize: "0.74rem",
+                                  color: "var(--spice-terracotta)",
+                                  borderColor: "rgba(200,75,40,0.3)",
+                                }}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          )
                         ) : row.payout_status === "paid" ? (
                           <div>
                             <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>

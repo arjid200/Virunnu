@@ -932,6 +932,38 @@ def event_roster(event_id):
         conn.close()
 
 
+@app.route("/api/events/<int:event_id>/bookings/<int:booking_id>", methods=["DELETE"])
+@require_auth("admin")
+def admin_remove_roster_booking(event_id, booking_id):
+    conn = get_db_connection()
+    try:
+        event = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if not event:
+            return jsonify({"error": "Event not found."}), 404
+        if event["admin_id"] != g.current_user["id"]:
+            return jsonify({"error": "Forbidden: you do not own this event."}), 403
+
+        row = conn.execute(
+            """
+            SELECT b.id, a.id AS attendance_id
+            FROM bookings b
+            LEFT JOIN attendance a ON a.booking_id = b.id
+            WHERE b.id = ? AND b.event_id = ?
+            """,
+            (booking_id, event_id),
+        ).fetchone()
+        if not row:
+            return jsonify({"error": "Booking not found for this event."}), 404
+        if row["attendance_id"] is not None:
+            return jsonify({"error": "Cannot remove crew member after venue check-in is verified."}), 409
+
+        conn.execute("DELETE FROM bookings WHERE id = ?", (booking_id,))
+        conn.commit()
+        return jsonify({"message": "Crew member removed from event roster and slot freed."}), 200
+    finally:
+        conn.close()
+
+
 @app.route("/api/bookings", methods=["POST"])
 @require_auth("crew")
 def create_booking():
