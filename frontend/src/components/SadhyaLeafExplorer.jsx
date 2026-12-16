@@ -224,8 +224,8 @@ export function SadhyaLeafExplorer() {
           padding: "24px",
           display: "flex",
           flexDirection: "column",
-          justifyContent: "space-between",
-          gap: "16px",
+          justifyContent: "flex-start",
+          gap: "20px",
           border: "1px solid rgba(198, 147, 32, 0.35)",
         }}
       >
@@ -243,25 +243,26 @@ export function SadhyaLeafExplorer() {
 
         <div
           style={{
+            flex: 1,
             display: "grid",
-            gridTemplateColumns: "180px 1fr",
-            gap: "14px",
+            gridTemplateColumns: "220px 1fr",
+            gap: "18px",
             alignItems: "center",
           }}
           className="kerala-map-inner"
         >
-          <svg viewBox="0 0 210 300" fill="none" style={{ width: "100%", maxWidth: "180px", height: "auto" }}>
-            {/* Authentic Kerala State Silhouette (Kasaragod/Wayanad -> Palakkad/Idukki bulge -> Vembanad coast -> Trivandrum tip) */}
+          <svg viewBox="0 0 210 300" fill="none" style={{ width: "100%", maxWidth: "220px", height: "auto", margin: "0 auto", display: "block" }}>
+            {/* Smooth Kerala State Silhouette */}
             <path
-              d="M36 24 L54 22 L66 36 L88 44 L96 62 L84 74 L98 92 L122 104 L132 122 L118 134 L138 148 L154 166 L150 190 L138 206 L142 226 L154 246 L160 272 L148 280 L136 266 L124 238 L108 210 L96 184 L92 162 L86 142 L78 122 L66 96 L56 72 L44 48 Z"
+              d="M34 24 C46 18, 60 22, 68 34 C76 42, 92 42, 98 54 C102 64, 88 70, 92 80 C98 92, 124 98, 132 114 C136 124, 120 130, 124 140 C134 150, 156 158, 154 178 C152 194, 140 202, 140 214 C140 232, 158 250, 160 272 C154 282, 142 280, 134 264 C122 240, 108 214, 96 186 C88 164, 84 144, 76 122 C66 96, 52 64, 34 24 Z"
               fill="rgba(250, 247, 240, 0.08)"
               stroke="#C69320"
-              strokeWidth="1.8"
+              strokeWidth="1.9"
               strokeLinejoin="round"
             />
             {/* Subtle Western Ghats Ridge Accent */}
             <path
-              d="M84 48 Q118 108 146 168 Q138 218 150 270"
+              d="M84 48 Q118 108 144 168 Q136 218 148 270"
               stroke="#FAF7F0"
               strokeOpacity="0.14"
               strokeWidth="1.1"
@@ -277,13 +278,13 @@ export function SadhyaLeafExplorer() {
             />
             {HUB_NODES.map((node) => (
               <g key={node.name}>
-                <circle cx={node.x} cy={node.y} r="7" fill="#C69320" fillOpacity="0.28" />
-                <circle cx={node.x} cy={node.y} r="3.5" fill="#E8C364" />
+                <circle cx={node.x} cy={node.y} r="7.5" fill="#C69320" fillOpacity="0.28" />
+                <circle cx={node.x} cy={node.y} r="3.8" fill="#E8C364" />
               </g>
             ))}
           </svg>
 
-          <div style={{ display: "grid", gap: "8px" }}>
+          <div style={{ display: "grid", gap: "10px" }}>
             {HUB_NODES.map((node) => (
               <div
                 key={node.name}
@@ -291,11 +292,11 @@ export function SadhyaLeafExplorer() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  padding: "7px 10px",
+                  padding: "10px 12px",
                   borderRadius: "var(--radius-sm)",
                   background: "rgba(250, 247, 240, 0.06)",
                   border: "1px solid rgba(250, 247, 240, 0.12)",
-                  fontSize: "0.82rem",
+                  fontSize: "0.84rem",
                 }}
               >
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#FAF7F0", fontWeight: 600 }}>
