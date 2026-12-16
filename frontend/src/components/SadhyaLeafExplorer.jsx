@@ -42,12 +42,12 @@ const BANQUET_ROLES = [
 ];
 
 const HUB_NODES = [
-  { name: "Kozhikode", x: 64, y: 52 },
-  { name: "Thrissur", x: 102, y: 120 },
-  { name: "Kakkanad", x: 120, y: 158 },
-  { name: "Kochi", x: 108, y: 170 },
-  { name: "Ernakulam", x: 122, y: 184 },
-  { name: "Thiruvananthapuram", x: 154, y: 266 },
+  { name: "Kozhikode", x: 64, y: 74 },
+  { name: "Thrissur", x: 90, y: 126 },
+  { name: "Kakkanad", x: 108, y: 158 },
+  { name: "Kochi", x: 96, y: 164 },
+  { name: "Ernakulam", x: 104, y: 174 },
+  { name: "Thiruvananthapuram", x: 146, y: 266 },
 ];
 
 export function SadhyaLeafExplorer() {
@@ -251,12 +251,21 @@ export function SadhyaLeafExplorer() {
           className="kerala-map-inner"
         >
           <svg viewBox="0 0 210 300" fill="none" style={{ width: "100%", maxWidth: "180px", height: "auto" }}>
-            {/* Minimalist Stylized Kerala Corridor Outline */}
+            {/* Authentic Kerala State Silhouette (Kasaragod/Wayanad -> Palakkad/Idukki bulge -> Vembanad coast -> Trivandrum tip) */}
             <path
-              d="M42 26 C62 20, 86 44, 96 72 C108 102, 134 128, 136 164 C138 198, 162 232, 174 274 C158 282, 140 278, 132 254 C122 222, 100 198, 94 166 C86 128, 60 84, 42 26 Z"
-              fill="rgba(250, 247, 240, 0.07)"
+              d="M36 24 L54 22 L66 36 L88 44 L96 62 L84 74 L98 92 L122 104 L132 122 L118 134 L138 148 L154 166 L150 190 L138 206 L142 226 L154 246 L160 272 L148 280 L136 266 L124 238 L108 210 L96 184 L92 162 L86 142 L78 122 L66 96 L56 72 L44 48 Z"
+              fill="rgba(250, 247, 240, 0.08)"
               stroke="#C69320"
-              strokeWidth="1.6"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Subtle Western Ghats Ridge Accent */}
+            <path
+              d="M84 48 Q118 108 146 168 Q138 218 150 270"
+              stroke="#FAF7F0"
+              strokeOpacity="0.14"
+              strokeWidth="1.1"
+              strokeDasharray="2 3"
             />
             {/* Connecting Corridor Line */}
             <polyline
