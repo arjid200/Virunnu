@@ -172,6 +172,9 @@ def ensure_event_columns(conn):
     conn.execute(
         "UPDATE users SET name = 'Malabar Royal Caterers' WHERE name = 'Malabar Royal Caterers (Admin)'"
     )
+    conn.execute(
+        "UPDATE attendance SET verified_by = 'pin' WHERE verified_by = 'gps'"
+    )
     conn.commit()
 
 
@@ -320,7 +323,7 @@ def seed_demo_data(conn):
         event_ids.append(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
 
     # 3. Seed 2 existing bookings with attendance + payouts (1 pending, 1 paid)
-    # Meera Menon checked-in via GPS on Event 1 -> Pending payout
+    # Meera Menon checked-in via PIN on Event 1 -> Pending payout
     conn.execute(
         "INSERT INTO bookings (event_id, crew_id, status) VALUES (?, ?, 'confirmed')",
         (event_ids[0], crew_ids[1]),
@@ -328,7 +331,7 @@ def seed_demo_data(conn):
     b1 = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
     now_iso = datetime.now().isoformat(timespec="seconds")
     conn.execute(
-        "INSERT INTO attendance (booking_id, check_in_time, verified_by) VALUES (?, ?, 'gps')",
+        "INSERT INTO attendance (booking_id, check_in_time, verified_by) VALUES (?, ?, 'pin')",
         (b1, now_iso),
     )
     conn.execute(
