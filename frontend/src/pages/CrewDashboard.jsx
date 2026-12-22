@@ -47,6 +47,7 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
   const [inviteCode, setInviteCode] = useState("");
   const [joiningAgency, setJoiningAgency] = useState(false);
   const [leavingAgencyId, setLeavingAgencyId] = useState(null);
+  const [confirmLeaveAgencyId, setConfirmLeaveAgencyId] = useState(null);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
   // Venue Check-In State
@@ -184,6 +185,7 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
         return;
       }
       setInviteCode("");
+      setConfirmLeaveAgencyId(null);
       await loadData();
       setFeedback({ type: "success", text: data.message });
     } finally {
@@ -208,6 +210,7 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
         setFeedback({ type: "error", text: data.error || "Could not leave agency." });
         return;
       }
+      setConfirmLeaveAgencyId(null);
       await loadData();
       setFeedback({ type: "success", text: data.message });
     } finally {
@@ -900,25 +903,47 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                     <span className="pill pill-gold mono">CODE: {ag.agency_code}</span>
-                    <button
-                      type="button"
-                      disabled={leavingAgencyId === ag.admin_id}
-                      onClick={() => handleLeaveAgency(ag.admin_id)}
-                      className="btn btn-secondary btn-sm"
-                      style={{
-                        color: "var(--spice-terracotta)",
-                        borderColor: "rgba(200,75,40,0.35)",
-                      }}
-                    >
-                      <XCircle size={13} />
-                      <span>
-                        {leavingAgencyId === ag.admin_id
-                          ? "Updating..."
-                          : ag.membership_status === "approved"
-                          ? "Leave Agency"
-                          : "Cancel Request"}
-                      </span>
-                    </button>
+                    {confirmLeaveAgencyId === ag.admin_id ? (
+                      <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                        <button
+                          type="button"
+                          disabled={leavingAgencyId === ag.admin_id}
+                          onClick={() => handleLeaveAgency(ag.admin_id)}
+                          className="btn btn-sm"
+                          style={{ background: "var(--spice-terracotta)", color: "#FFFFFF" }}
+                        >
+                          {leavingAgencyId === ag.admin_id
+                            ? "..."
+                            : ag.membership_status === "approved"
+                            ? "Confirm Leave"
+                            : "Confirm Cancel"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmLeaveAgencyId(null)}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmLeaveAgencyId(ag.admin_id)}
+                        className="btn btn-secondary btn-sm"
+                        style={{
+                          color: "var(--spice-terracotta)",
+                          borderColor: "rgba(200,75,40,0.35)",
+                        }}
+                      >
+                        <XCircle size={13} />
+                        <span>
+                          {ag.membership_status === "approved"
+                            ? "Leave Agency"
+                            : "Cancel Request"}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
