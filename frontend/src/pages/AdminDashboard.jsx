@@ -38,7 +38,9 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
   const [bonusAmounts, setBonusAmounts] = useState({});
   const [payingId, setPayingId] = useState(null);
   const [payingAll, setPayingAll] = useState(false);
+  const [confirmPayAll, setConfirmPayAll] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [copiedKey, setCopiedKey] = useState("");
   const [editingEventId, setEditingEventId] = useState(null);
   const [rosterSearch, setRosterSearch] = useState("");
   const [teamSearch, setTeamSearch] = useState("");
@@ -160,6 +162,17 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 1800);
   };
+
+  const copyText = (e, key, value, label) => {
+    e.stopPropagation();
+    if (!value) return;
+    navigator.clipboard?.writeText(value);
+    setCopiedKey(key);
+    setStatusBanner(`Copied ${label}: ${value}`);
+    setTimeout(() => setCopiedKey(""), 1600);
+  };
+
+  const todayStr = new Date().toISOString().slice(0, 10);
 
   const filteredRoster = useMemo(() => {
     const q = rosterSearch.trim().toLowerCase();
@@ -335,6 +348,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
       }
       const data = await res.json();
       if (res.ok) {
+        setConfirmPayAll(false);
         await fetchRoster(selectedEventId);
         setStatusBanner(
           `Settled ${data.paid_count} pending payout(s) totaling ₹${data.total_settled} (Batch Ref: ${data.transaction_ref})`
@@ -566,7 +580,23 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                       <tr key={m.membership_id}>
                         <td style={{ fontWeight: 600 }}>{m.name}</td>
                         <td className="mono">{m.phone}</td>
-                        <td className="mono">{m.upi_id || "-"}</td>
+                        <td className="mono">
+                          {m.upi_id ? (
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                              <span>{m.upi_id}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => copyText(e, `tm-upi-${m.id}`, m.upi_id, "UPI ID")}
+                                title="Copy UPI ID"
+                                style={{ background: "none", border: "none", cursor: "pointer", padding: 0, color: "var(--green-leaf)" }}
+                              >
+                                {copiedKey === `tm-upi-${m.id}` ? <Check size={13} /> : <Copy size={13} />}
+                              </button>
+                            </span>
+                          ) : (
+                            "-"
+                          )}
+                        </td>
                         <td>
                           <span className="pill pill-leaf">{m.latest_role || "Event Crew"}</span>
                         </td>
@@ -767,6 +797,11 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                     <div>
                       <div style={{ fontWeight: 700, fontSize: "0.98rem" }}>
                         {ev.title}{" "}
+                        {ev.event_date === todayStr && (
+                          <span className="pill pill-terracotta" style={{ fontSize: "0.66rem", marginLeft: "4px" }}>
+                            TODAY
+                          </span>
+                        )}
                         {ev.audience === "members" && (
                           <span className="pill pill-leaf" style={{ fontSize: "0.68rem", marginLeft: "4px" }}>
                             Members Only
@@ -782,9 +817,16 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                         {ev.role_type} · ₹{ev.pay_amount}/shift
                       </div>
                     </div>
-                    <span className="pill pill-gold mono" title="4-Digit Venue Check-In PIN">
-                      PIN: {ev.venue_pin}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => copyText(e, `pin-${ev.id}`, ev.venue_pin, "Venue PIN")}
+                      className="pill pill-gold mono"
+                      title="Click to copy 4-Digit Venue PIN"
+                      style={{ cursor: "pointer" }}
+                    >
+                      <span>PIN: {ev.venue_pin}</span>
+                      {copiedKey === `pin-${ev.id}` ? <Check size={12} /> : <Copy size={12} />}
+                    </button>
                   </div>
 
                   <div
@@ -955,17 +997,37 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                   <Users size={13} /> {roster.length}/{selectedEvent.slots_needed} Claimed
                 </span>
                 <span className="pill pill-gold mono">PIN {selectedEvent.venue_pin}</span>
-                {pendingPayoutTotal > 0 && (
-                  <motion.button
-                    whileTap={{ scale: 0.98 }}
-                    type="button"
-                    disabled={payingAll}
-                    onClick={handlePayAllPending}
-                    className="btn btn-gold btn-sm"
-                  >
-                    {payingAll ? "Settling..." : `Pay All Pending (₹${pendingPayoutTotal})`}
-                  </motion.button>
-                )}
+                {pendingPayoutTotal > 0 &&
+                  (confirmPayAll ? (
+                    <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                      <motion.button
+                        whileTap={{ scale: 0.98 }}
+                        type="button"
+                        disabled={payingAll}
+                        onClick={handlePayAllPending}
+                        className="btn btn-sm"
+                        style={{ background: "var(--green-leaf)", color: "#FAF7F0" }}
+                      >
+                        {payingAll ? "Settling..." : `Confirm ₹${pendingPayoutTotal}`}
+                      </motion.button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmPayAll(false)}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <motion.button
+                      whileTap={{ scale: 0.98 }}
+                      type="button"
+                      onClick={() => setConfirmPayAll(true)}
+                      className="btn btn-gold btn-sm"
+                    >
+                      Pay All Pending (₹{pendingPayoutTotal})
+                    </motion.button>
+                  ))}
               </div>
             )}
           </div>
@@ -1002,7 +1064,21 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                         </div>
                       </td>
                       <td className="mono" style={{ fontSize: "0.82rem" }}>
-                        {row.upi_id || "-"}
+                        {row.upi_id ? (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                            <span>{row.upi_id}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => copyText(e, `roster-upi-${row.booking_id}`, row.upi_id, "UPI ID")}
+                              title="Copy UPI ID"
+                              style={{ background: "none", border: "none", cursor: "pointer", padding: 0, color: "var(--green-leaf)" }}
+                            >
+                              {copiedKey === `roster-upi-${row.booking_id}` ? <Check size={13} /> : <Copy size={13} />}
+                            </button>
+                          </span>
+                        ) : (
+                          "-"
+                        )}
                       </td>
                       <td>
                         {row.verified_by ? (

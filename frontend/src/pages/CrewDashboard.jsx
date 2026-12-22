@@ -42,6 +42,7 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [claimingId, setClaimingId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
+  const [confirmCancelBookingId, setConfirmCancelBookingId] = useState(null);
   const [agencies, setAgencies] = useState([]);
   const [inviteCode, setInviteCode] = useState("");
   const [joiningAgency, setJoiningAgency] = useState(false);
@@ -153,6 +154,7 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
         setFeedback({ type: "error", text: data.error || "Could not cancel shift." });
         return;
       }
+      setConfirmCancelBookingId(null);
       await loadData();
       setFeedback({ type: "success", text: "Shift cancelled and slot freed." });
     } finally {
@@ -275,6 +277,8 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
     () => dashboard.shifts.filter((s) => s.payout_id !== null),
     [dashboard.shifts]
   );
+
+  const todayStr = new Date().toISOString().slice(0, 10);
 
   return (
     <div ref={cascadeRef} className="container" style={{ padding: "28px 24px 64px" }}>
@@ -453,6 +457,9 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                     <div>
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "6px" }}>
                         <span className="pill pill-gold">{ev.role_type}</span>
+                        {ev.event_date === todayStr && (
+                          <span className="pill pill-terracotta">TODAY</span>
+                        )}
                         {ev.audience === "members" && (
                           <span className="pill pill-leaf">Members Only</span>
                         )}
@@ -603,13 +610,16 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                     }}
                   >
                     <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
                         {!isVerified && <span className="radar-dot" />}
                         <span className={`pill ${isVerified ? "pill-leaf" : "pill-terracotta"}`}>
                           {isVerified
                             ? `Checked In (${s.verified_by.toUpperCase()})`
                             : "Venue Gate Check-In Ready"}
                         </span>
+                        {s.event_date === todayStr && (
+                          <span className="pill pill-terracotta">TODAY</span>
+                        )}
                         <span className="pill pill-muted mono">{s.event_date}</span>
                       </div>
                       <h3 style={{ fontSize: "1.18rem" }}>{s.title}</h3>
@@ -636,18 +646,37 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
                       <div style={{ fontSize: "0.75rem", color: "var(--ink-muted)" }}>
                         {s.payout_status ? `Payout: ${s.payout_status.toUpperCase()}` : "Verify to unlock payout"}
                       </div>
-                      {!isVerified && (
-                        <button
-                          type="button"
-                          disabled={cancellingId === s.booking_id}
-                          onClick={() => handleCancelShift(s.booking_id)}
-                          className="btn btn-secondary btn-sm"
-                          style={{ color: "var(--spice-terracotta)", borderColor: "rgba(200,75,40,0.35)" }}
-                        >
-                          <XCircle size={13} />
-                          <span>{cancellingId === s.booking_id ? "Cancelling..." : "Cancel Shift"}</span>
-                        </button>
-                      )}
+                      {!isVerified &&
+                        (confirmCancelBookingId === s.booking_id ? (
+                          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              disabled={cancellingId === s.booking_id}
+                              onClick={() => handleCancelShift(s.booking_id)}
+                              className="btn btn-sm"
+                              style={{ background: "var(--spice-terracotta)", color: "#FFFFFF" }}
+                            >
+                              {cancellingId === s.booking_id ? "..." : "Confirm Cancel"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelBookingId(null)}
+                              className="btn btn-secondary btn-sm"
+                            >
+                              Keep Shift
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelBookingId(s.booking_id)}
+                            className="btn btn-secondary btn-sm"
+                            style={{ color: "var(--spice-terracotta)", borderColor: "rgba(200,75,40,0.35)" }}
+                          >
+                            <XCircle size={13} />
+                            <span>Cancel Shift</span>
+                          </button>
+                        ))}
                     </div>
                   </div>
 

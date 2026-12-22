@@ -979,7 +979,7 @@ def create_booking():
         conn.execute("BEGIN IMMEDIATE")
 
         event = conn.execute(
-            "SELECT id, admin_id, audience, slots_needed, status FROM events WHERE id = ?",
+            "SELECT id, admin_id, audience, event_date, shift_start, shift_end, slots_needed, status FROM events WHERE id = ?",
             (event_id,),
         ).fetchone()
         if not event:
@@ -1004,6 +1004,28 @@ def create_booking():
         if existing:
             conn.rollback()
             return jsonify({"error": "You have already claimed this shift."}), 409
+
+        # Prevent overlapping shift claims on the same date
+        same_day = conn.execute(
+            """
+            SELECT e.title, e.event_date, e.shift_start, e.shift_end
+            FROM bookings b
+            JOIN events e ON e.id = b.event_id
+            WHERE b.crew_id = ? AND e.event_date = ?
+            """,
+            (crew_id, event["event_date"]),
+        ).fetchall()
+        for other in same_day:
+            if other["shift_start"] < event["shift_end"] and event["shift_start"] < other["shift_end"]:
+                conn.rollback()
+                return (
+                    jsonify(
+                        {
+                            "error": f"Schedule conflict: overlaps with '{other['title']}' ({other['shift_start']}–{other['shift_end']}) on {other['event_date']}."
+                        }
+                    ),
+                    409,
+                )
 
         booked_count = conn.execute(
             "SELECT COUNT(*) AS cnt FROM bookings WHERE event_id = ?", (event_id,)
