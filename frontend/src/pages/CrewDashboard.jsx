@@ -83,6 +83,12 @@ export function CrewDashboard({ user, token, onUnauthorized }) {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (!feedback.text) return undefined;
+    const t = setTimeout(() => setFeedback({ type: "", text: "" }), 4500);
+    return () => clearTimeout(t);
+  }, [feedback.text]);
+
   const cascadeRef = useAnimeScope(() => {
     animate(".crew-card-item", {
       opacity: [0, 1],

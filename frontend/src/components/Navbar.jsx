@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Bell, LogOut, Menu, Settings, ShieldCheck, UserCheck, X } from "lucide-react";
@@ -12,6 +12,7 @@ export function Navbar({ user, token, onOpenAuth, onOpenProfile, onLogout }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const notifWrapRef = useRef(null);
   const [dismissedKeys, setDismissedKeys] = useState(() => {
     try {
       const raw = localStorage.getItem("virunnu_dismissed_notifs");
@@ -67,6 +68,24 @@ export function Navbar({ user, token, onOpenAuth, onOpenProfile, onLogout }) {
   useEffect(() => {
     fetchNotifications();
   }, [fetchNotifications, location.pathname]);
+
+  useEffect(() => {
+    if (!notifOpen) return undefined;
+    const handlePointer = (e) => {
+      if (notifWrapRef.current && !notifWrapRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setNotifOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointer);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handlePointer);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [notifOpen]);
 
   const closeAnd = (fn) => {
     setMobileOpen(false);
@@ -147,7 +166,7 @@ export function Navbar({ user, token, onOpenAuth, onOpenProfile, onLogout }) {
           </nav>
         )}
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", position: "relative" }}>
+        <div ref={notifWrapRef} style={{ display: "flex", alignItems: "center", gap: "8px", position: "relative" }}>
           {user ? (
             <>
               <motion.button

@@ -27,6 +27,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
   const [showTeamPanel, setShowTeamPanel] = useState(false);
   const [reviewingMemberId, setReviewingMemberId] = useState(null);
   const [confirmRemoveMemberId, setConfirmRemoveMemberId] = useState(null);
+  const [confirmDeclineMemberId, setConfirmDeclineMemberId] = useState(null);
   const [confirmRemoveBookingId, setConfirmRemoveBookingId] = useState(null);
   const [removingBookingId, setRemovingBookingId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -120,6 +121,12 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
       fetchRoster(selectedEventId);
     }
   }, [selectedEventId, fetchRoster]);
+
+  useEffect(() => {
+    if (!statusBanner) return undefined;
+    const t = setTimeout(() => setStatusBanner(""), 4500);
+    return () => clearTimeout(t);
+  }, [statusBanner]);
 
   const cascadeRef = useAnimeScope(() => {
     if (events.length > 0) {
@@ -413,6 +420,7 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
       }
       if (res.ok) {
         setConfirmRemoveMemberId(null);
+        setConfirmDeclineMemberId(null);
         await fetchEvents();
         setStatusBanner(
           action === "approve"
@@ -603,25 +611,46 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                         <td className="mono">{m.shifts_completed}</td>
                         <td>
                           {m.status === "pending" ? (
-                            <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
-                              <button
-                                type="button"
-                                disabled={reviewingMemberId === m.membership_id}
-                                onClick={() => handleReviewMember(m.membership_id, "approve", m.name)}
-                                className="btn btn-primary btn-sm"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                type="button"
-                                disabled={reviewingMemberId === m.membership_id}
-                                onClick={() => handleReviewMember(m.membership_id, "decline", m.name)}
-                                className="btn btn-secondary btn-sm"
-                                style={{ color: "var(--spice-terracotta)" }}
-                              >
-                                Decline
-                              </button>
-                            </div>
+                            confirmDeclineMemberId === m.membership_id ? (
+                              <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                                <button
+                                  type="button"
+                                  disabled={reviewingMemberId === m.membership_id}
+                                  onClick={() => handleReviewMember(m.membership_id, "decline", m.name)}
+                                  className="btn btn-sm"
+                                  style={{ background: "var(--spice-terracotta)", color: "#FFFFFF" }}
+                                >
+                                  Confirm Decline
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeclineMemberId(null)}
+                                  className="btn btn-secondary btn-sm"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                                <button
+                                  type="button"
+                                  disabled={reviewingMemberId === m.membership_id}
+                                  onClick={() => handleReviewMember(m.membership_id, "approve", m.name)}
+                                  className="btn btn-primary btn-sm"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={reviewingMemberId === m.membership_id}
+                                  onClick={() => setConfirmDeclineMemberId(m.membership_id)}
+                                  className="btn btn-secondary btn-sm"
+                                  style={{ color: "var(--spice-terracotta)" }}
+                                >
+                                  Decline
+                                </button>
+                              </div>
+                            )
                           ) : confirmRemoveMemberId === m.membership_id ? (
                             <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
                               <button
@@ -996,7 +1025,18 @@ export function AdminDashboard({ user, token, onUnauthorized }) {
                 <span className="pill pill-leaf mono">
                   <Users size={13} /> {roster.length}/{selectedEvent.slots_needed} Claimed
                 </span>
-                <span className="pill pill-gold mono">PIN {selectedEvent.venue_pin}</span>
+                <button
+                  type="button"
+                  onClick={(e) =>
+                    copyText(e, `roster-pin-${selectedEvent.id}`, selectedEvent.venue_pin, "Venue PIN")
+                  }
+                  className="pill pill-gold mono"
+                  title="Click to copy 4-Digit Venue PIN"
+                  style={{ cursor: "pointer" }}
+                >
+                  <span>PIN {selectedEvent.venue_pin}</span>
+                  {copiedKey === `roster-pin-${selectedEvent.id}` ? <Check size={12} /> : <Copy size={12} />}
+                </button>
                 {pendingPayoutTotal > 0 &&
                   (confirmPayAll ? (
                     <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
